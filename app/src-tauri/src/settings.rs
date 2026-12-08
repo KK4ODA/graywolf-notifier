@@ -42,8 +42,21 @@ pub struct Settings {
     pub device: String,
     /// 0 to 1.
     pub volume: f32,
-    /// Play the sound again every this many minutes while an alerted message is unread; 0 never.
-    pub repeat_minutes: u32,
+    /// Play the sound again every this many seconds while an alerted message is unread; 0 never,
+    /// otherwise 30 to 3600.
+    pub repeat_seconds: u32,
+    /// What 0.1.0 and 0.2.0 kept in minutes; read once into `repeat_seconds`, never written.
+    #[serde(rename = "repeat_minutes", skip_serializing)]
+    pub old_repeat_minutes: Option<u32>,
+    /// Read new messages aloud on this computer, on the output and at the volume of the sound.
+    pub speak: bool,
+    /// The Windows voice to read them in, by name; empty is Windows' default voice.
+    pub voice: String,
+    /// The network speaker (Google Cast) that reads new messages aloud: its id as it announces
+    /// itself, or an address typed by hand; empty for none.
+    pub speaker: String,
+    /// The speaker's name when it was chosen, to show while it is not on the network.
+    pub speaker_name: String,
     /// Show a toast in the Windows notification centre.
     pub toasts: bool,
     /// On a new message, put the window in front of the others (without taking the keyboard)
@@ -66,7 +79,12 @@ impl Default for Settings {
             sound_file: String::new(),
             device: String::new(),
             volume: 0.8,
-            repeat_minutes: 0,
+            repeat_seconds: 0,
+            old_repeat_minutes: None,
+            speak: false,
+            voice: String::new(),
+            speaker: String::new(),
+            speaker_name: String::new(),
             toasts: true,
             bring_to_front: true,
             start_with_windows: false,
@@ -78,6 +96,16 @@ impl Settings {
     /// Whether there is enough to log in with.
     pub fn configured(&self) -> bool {
         !self.address.trim().is_empty() && !self.username.trim().is_empty()
+    }
+
+    /// A file written before 0.3.0 kept the repeat in minutes.
+    pub fn upgraded(mut self) -> Self {
+        if let Some(minutes) = self.old_repeat_minutes.take()
+            && self.repeat_seconds == 0
+        {
+            self.repeat_seconds = minutes.saturating_mul(60);
+        }
+        self
     }
 
     /// The settings with the fields an operator types cleaned up: group labels upper case,
@@ -111,7 +139,15 @@ impl Settings {
         self.address = self.address.trim().trim_end_matches('/').to_owned();
         self.username = self.username.trim().to_owned();
         self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, 1.0) } else { 0.8 };
-        self.repeat_minutes = self.repeat_minutes.min(60);
+        self = self.upgraded();
+        self.repeat_seconds = match self.repeat_seconds {
+            0 => 0,
+            s => s.clamp(30, 3600),
+        };
+        self.speaker = self.speaker.trim().to_owned();
+        if self.speaker.is_empty() {
+            self.speaker_name.clear();
+        }
         Ok(self)
     }
 
@@ -186,7 +222,8 @@ mod tests {
             groups: vec!["amigos".into(), " ".into(), "AMIGOS".into(), "ares-net".into()],
             direct_from: vec!["nd1j".into(), "ND1J".into(), "wc4y-7".into()],
             volume: 3.0,
-            repeat_minutes: 500,
+            repeat_seconds: 5,
+            speaker: " 192.168.1.40 ".into(),
             ..Settings::default()
         };
         let t = s.tidied().unwrap();
@@ -194,7 +231,10 @@ mod tests {
         assert_eq!(t.groups, vec!["AMIGOS", "ARES-NET"]);
         assert_eq!(t.direct_from, vec!["ND1J", "WC4Y-7"]);
         assert!((t.volume - 1.0).abs() < f32::EPSILON);
-        assert_eq!(t.repeat_minutes, 60);
+        assert_eq!(t.repeat_seconds, 30);
+        assert_eq!(t.speaker, "192.168.1.40");
+        let long = Settings { repeat_seconds: 7200, ..Settings::default() }.tidied().unwrap();
+        assert_eq!(long.repeat_seconds, 3600);
         let bad = Settings { groups: vec!["NOT A LABEL".into()], ..Settings::default() };
         assert!(bad.tidied().is_err());
         let bad = Settings { direct_from: vec!["AMIGOS-NET".into()], ..Settings::default() };
@@ -224,5 +264,16 @@ mod tests {
         let s: Settings = serde_json::from_str(old).unwrap();
         assert!(s.bring_to_front);
         assert_eq!(s.username, "kk4oda");
+    }
+
+    #[test]
+    fn a_repeat_in_minutes_reads_as_seconds_and_is_written_as_seconds() {
+        let old = r#"{"username":"kk4oda","repeat_minutes":2}"#;
+        let s = serde_json::from_str::<Settings>(old).unwrap().upgraded();
+        assert_eq!(s.repeat_seconds, 120);
+        let written = serde_json::to_value(&s).unwrap();
+        assert_eq!(written["repeat_seconds"], 120);
+        assert!(written.get("repeat_minutes").is_none());
+        assert!(!s.speak && s.speaker.is_empty());
     }
 }

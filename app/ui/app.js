@@ -26,6 +26,9 @@ const view = {
   banner: null,
   // The stations whose direct messages alert, as the Settings form holds them.
   stations: [],
+  // The network speakers found, and the saved speaker's name for when it is not among them.
+  speakers: [],
+  speakerName: "",
   // What the notifier knows of newer versions.
   update: null,
 };
@@ -446,8 +449,13 @@ async function openSettings() {
   }
   device.value = s.device;
   $("s-volume").value = s.volume;
-  $("s-repeat").value = String(s.repeat_minutes);
-  if ($("s-repeat").value !== String(s.repeat_minutes)) $("s-repeat").value = "0";
+  $("s-repeat").value = String(s.repeat_seconds);
+  if ($("s-repeat").value !== String(s.repeat_seconds)) $("s-repeat").value = "0";
+  $("s-speak").checked = s.speak;
+  fillVoices(s.voice);
+  view.speakers = [];
+  fillSpeakers(s.speaker, s.speaker_name);
+  findSpeakers();
   $("s-toasts").checked = s.toasts;
   $("s-front").checked = s.bring_to_front;
   $("s-autostart").checked = s.start_with_windows;
@@ -538,7 +546,10 @@ function formSettings() {
     sound_file: $("s-file").value,
     device: $("s-device").value,
     volume: Number($("s-volume").value),
-    repeat_minutes: Number($("s-repeat").value),
+    repeat_seconds: Number($("s-repeat").value),
+    speak: $("s-speak").checked,
+    voice: $("s-voice").value,
+    ...chosenSpeaker(),
     toasts: $("s-toasts").checked,
     bring_to_front: $("s-front").checked,
     start_with_windows: $("s-autostart").checked,
@@ -549,6 +560,7 @@ async function saveSettings(event) {
   event.preventDefault();
   addGroup();
   if (!addStation()) return;
+  if (!speakerAddressOk()) return;
   const password = $("s-password").value;
   try {
     await invoke("save_settings", { settings: formSettings(), password: password || null });
@@ -573,6 +585,130 @@ async function testSound() {
     $("s-error").textContent = String(e);
   } finally {
     $("s-test").disabled = false;
+  }
+}
+
+// --- reading aloud ---------------------------------------------------------
+
+// The voices Windows has; the one saved stays listed even if it was removed from Windows.
+async function fillVoices(chosen) {
+  const select = $("s-voice");
+  let voices = [];
+  try {
+    voices = await invoke("voices");
+  } catch (e) {
+    voices = [];
+  }
+  select.replaceChildren();
+  const def = el("option", "", "Windows default voice");
+  def.value = "";
+  select.append(def);
+  for (const name of voices) {
+    const o = el("option", "", name);
+    o.value = name;
+    select.append(o);
+  }
+  if (chosen && !voices.includes(chosen)) {
+    const o = el("option", "", `${chosen} (not installed)`);
+    o.value = chosen;
+    select.append(o);
+  }
+  select.value = chosen || "";
+}
+
+// A speaker given by its IP address rather than picked from those that announce themselves.
+const isAddress = (speaker) => /^[0-9a-fA-F:.[\]]+$/.test(speaker) && /[.:]/.test(speaker);
+
+// None, the speakers found, the one saved if it is not among them, and "By address".
+function fillSpeakers(chosen, chosenName) {
+  const select = $("s-speaker");
+  select.replaceChildren();
+  const add = (value, text) => {
+    const o = el("option", "", text);
+    o.value = value;
+    select.append(o);
+  };
+  add("", "None");
+  for (const sp of view.speakers) add(sp.id, sp.model ? `${sp.name} (${sp.model})` : sp.name);
+  const address = isAddress(chosen || "");
+  if (chosen && !address && !view.speakers.some((sp) => sp.id === chosen)) add(chosen, `${chosenName || "The speaker chosen"} (not found now)`);
+  add("address", "By address\u2026");
+  select.value = address ? "address" : chosen || "";
+  if (address) $("s-speaker-address").value = chosen;
+  $("s-speaker-address-row").hidden = select.value !== "address";
+  view.speakerName = chosenName || "";
+}
+
+async function findSpeakers() {
+  const said = $("s-speaker-said");
+  said.classList.remove("error");
+  said.textContent = "Looking for speakers on the network\u2026";
+  $("s-speaker-find").disabled = true;
+  const { speaker, speaker_name } = chosenSpeaker();
+  try {
+    view.speakers = await invoke("speakers");
+    fillSpeakers(speaker, speaker_name);
+    const n = view.speakers.length;
+    said.textContent = n ? `${n} speaker${n === 1 ? "" : "s"} found.` : "No speaker answered. Pick By address to type one's IP address.";
+  } catch (e) {
+    said.classList.add("error");
+    said.textContent = String(e);
+  } finally {
+    $("s-speaker-find").disabled = false;
+  }
+}
+
+// What the Speaker row says: the speaker's id or address, and its name for when it is away.
+function chosenSpeaker() {
+  const select = $("s-speaker");
+  if (select.value === "address") {
+    const address = $("s-speaker-address").value.trim();
+    return { speaker: address, speaker_name: address };
+  }
+  const found = view.speakers.find((sp) => sp.id === select.value);
+  if (found) return { speaker: found.id, speaker_name: found.name };
+  return { speaker: select.value, speaker_name: select.value ? view.speakerName : "" };
+}
+
+function speakerAddressOk() {
+  const { speaker } = chosenSpeaker();
+  if ($("s-speaker").value !== "address" || !speaker || isAddress(speaker)) return true;
+  $("s-error").textContent = `${speaker} is not an IP address, such as 192.168.1.40.`;
+  return false;
+}
+
+async function testVoice() {
+  const s = formSettings();
+  $("s-error").textContent = "";
+  $("s-voice-test").disabled = true;
+  try {
+    await invoke("test_voice", { voice: s.voice, device: s.device, volume: s.volume });
+  } catch (e) {
+    $("s-error").textContent = String(e);
+  } finally {
+    $("s-voice-test").disabled = false;
+  }
+}
+
+async function testSpeaker() {
+  if (!speakerAddressOk()) return;
+  const { speaker, speaker_name } = chosenSpeaker();
+  const said = $("s-speaker-said");
+  said.classList.remove("error");
+  if (!speaker) {
+    said.textContent = "Choose a speaker first.";
+    return;
+  }
+  said.textContent = `Sending a sample to ${speaker_name || speaker}\u2026`;
+  $("s-speaker-test").disabled = true;
+  try {
+    await invoke("test_speaker", { speaker, voice: $("s-voice").value });
+    said.textContent = `${speaker_name || speaker} read the sample.`;
+  } catch (e) {
+    said.classList.add("error");
+    said.textContent = String(e);
+  } finally {
+    $("s-speaker-test").disabled = false;
   }
 }
 
@@ -674,6 +810,14 @@ function wire() {
     $("s-file-row").hidden = $("s-sound").value !== "file";
   });
   $("s-test").addEventListener("click", testSound);
+  $("s-voice-test").addEventListener("click", testVoice);
+  $("s-speaker-find").addEventListener("click", findSpeakers);
+  $("s-speaker-test").addEventListener("click", testSpeaker);
+  $("s-speaker").addEventListener("change", () => {
+    $("s-speaker-address-row").hidden = $("s-speaker").value !== "address";
+    $("s-speaker-said").textContent = "";
+    $("s-error").textContent = "";
+  });
   window.addEventListener("focus", () => loadThreadSoon());
 }
 

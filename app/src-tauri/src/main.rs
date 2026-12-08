@@ -3,13 +3,16 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cast;
 mod commands;
 mod log;
 mod settings;
 mod sound;
+mod speech;
 mod state;
 mod tray;
 mod updates;
+mod voice;
 mod watcher;
 
 use tauri::{Manager, WindowEvent};
@@ -33,7 +36,7 @@ fn main() {
             std::fs::create_dir_all(&dir)?;
             log::open(dir.join("notifier.log"));
             log::line(&format!("start: version {}", env!("CARGO_PKG_VERSION")));
-            let settings: Settings = read_json(&dir.join("settings.json"));
+            let settings = read_json::<Settings>(&dir.join("settings.json")).upgraded();
             let memory: Memory = read_json(&dir.join("state.json"));
             app.manage(App::new(dir, settings, memory));
             app.manage(updates::Updates::default());
@@ -64,6 +67,10 @@ fn main() {
             commands::set_route,
             commands::mark_read,
             commands::test_sound,
+            commands::voices,
+            commands::test_voice,
+            commands::speakers,
+            commands::test_speaker,
             commands::mute,
             commands::open_graywolf,
             commands::open_folder,

@@ -134,12 +134,33 @@
         <label for="s-repeat">Repeat</label>
         <select id="s-repeat" title="Play the sound again while an alerted message is unread">
           <option value="0">Never</option>
-          <option value="1">Every minute</option>
-          <option value="2">Every 2 minutes</option>
-          <option value="5">Every 5 minutes</option>
-          <option value="10">Every 10 minutes</option>
+          <option value="30">Every 30 seconds</option>
+          <option value="60">Every minute</option>
+          <option value="120">Every 2 minutes</option>
+          <option value="300">Every 5 minutes</option>
+          <option value="600">Every 10 minutes</option>
         </select>
       </div>
+
+      <h2>Read aloud</h2>
+      <div class="row"><span class="label"></span><label class="check"><input id="s-speak" type="checkbox"> Read new messages aloud on this computer, after the sound, on the same output</label></div>
+      <div class="row">
+        <label for="s-voice">Voice</label>
+        <select id="s-voice" title="One of the voices installed in Windows (Settings, Time and language, Speech)"></select>
+        <button id="s-voice-test" type="button" title="Read a sample on the output above">Test</button>
+      </div>
+      <div class="row">
+        <label for="s-speaker">Speaker</label>
+        <select id="s-speaker" title="A network speaker that reads each new message aloud in the voice above: a Google Nest speaker or display, a Chromecast, or a speaker or TV with Chromecast built in, on this computer's network"></select>
+        <button id="s-speaker-find" type="button" title="Look for speakers on the network again">Look again</button>
+        <button id="s-speaker-test" type="button" title="Have the speaker read a sample">Test</button>
+      </div>
+      <div class="row" id="s-speaker-address-row" hidden>
+        <label for="s-speaker-address">Address</label>
+        <input id="s-speaker-address" type="text" spellcheck="false" placeholder="192.168.1.40" title="The speaker's IP address. The Google Home app shows it in the speaker's settings, under Device information.">
+      </div>
+      <p id="s-speaker-said" class="said"></p>
+      <p class="hint">The speaker reads at its own volume and stops what it was playing. The first time, Windows may ask whether Graywolf Notifier may use the network: allow it on private networks, or the speaker cannot fetch the message.</p>
 
       <h2>Window</h2>
       <div class="row"><span class="label"></span><label class="check"><input id="s-toasts" type="checkbox"> Show a Windows notification</label></div>

@@ -28,12 +28,15 @@ const stub = `
     { id: 7, direction: "out", status: "acked", from_call: "KK4ODA-10", to_call: "ND1J", text: "Are you on 40 tonight?", created_at: ago(40), unread: false, thread_kind: "dm", thread_key: "ND1J", attempts: 1 },
     { id: 8, direction: "in", status: "received", from_call: "ND1J", to_call: "KK4ODA-10", text: "QSL, 73", created_at: ago(1), source: "rf", path: "WIDE1-1", unread: true, thread_kind: "dm", thread_key: "ND1J", attempts: 0 },
   ];
-  const settings = { settings: { address: "http://127.0.0.1:8080", username: "kk4oda", direct: true, groups: ["AMIGOS", "NET"], sound: "chime", sound_file: "", device: "", volume: 0.8, repeat_minutes: 5, toasts: true, bring_to_front: true, start_with_windows: true, direct_from: ["ND1J"] },
+  const settings = { settings: { address: "http://127.0.0.1:8080", username: "kk4oda", direct: true, groups: ["AMIGOS", "NET"], sound: "chime", sound_file: "", device: "", volume: 0.8, repeat_seconds: 300, speak: false, voice: "", speaker: "office-id", speaker_name: "Office display", toasts: true, bring_to_front: true, start_with_windows: true, direct_from: ["ND1J"] },
     has_password: true, outputs: ["Speakers (Realtek(R) Audio)", "Speakers (USB Audio CODEC)"], default_output: "Speakers (USB Audio CODEC)" };
   window.__calls = [];
   const update = { current: "0.2.0", available: "0.2.1", notes: "Fixes", checking: false, installing: false, checked_at: Math.floor(now / 1000), error: null };
   const answers = { status, conversations, thread: (a) => (a.key === "ND1J" ? nd1j : thread), settings, route: "rf_only", mark_read: null,
-    update_status: update, check_update: { ...update, available: null } };
+    update_status: update, check_update: { ...update, available: null },
+    voices: ["Microsoft David Desktop - English (United States)", "Microsoft Zira Desktop - English (United States)"],
+    speakers: [{ id: "kitchen-id", name: "Kitchen speaker", model: "Google Nest Mini", addr: "192.168.1.31:8009" }],
+    test_voice: null, test_speaker: null };
   const listeners = {};
   window.__emit = (name, payload) => (listeners[name] || []).forEach((f) => f({ payload }));
   window.__TAURI__ = {
@@ -140,10 +143,40 @@ async function main() {
   await page.click('#s-check');
   await settle();
   checks.checkSaysUpToDate = (await page.textContent('#s-update')).startsWith('Up to date') && (await page.isHidden('#update-banner'));
+
+  // 5. Repeat, reading aloud and the network speaker.
+  checks.repeatShown = (await page.inputValue('#s-repeat')) === '300';
+  const options = (id) => page.$$eval(`#${id} option`, (l) => l.map((o) => o.textContent));
+  checks.voicesListed = (await options('s-voice')).length === 3 && (await page.inputValue('#s-voice')) === '';
+  const speakerOptions = await options('s-speaker');
+  checks.speakersListed = speakerOptions.includes('Kitchen speaker (Google Nest Mini)')
+    && speakerOptions.includes('Office display (not found now)') && (await page.inputValue('#s-speaker')) === 'office-id'
+    && (await page.textContent('#s-speaker-said')) === '1 speaker found.';
+  await page.selectOption('#s-speaker', 'kitchen-id');
+  await page.click('#s-speaker-test');
+  await settle();
+  const tested = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'test_speaker').map((c) => c[1].speaker));
+  checks.speakerTested = tested.join() === 'kitchen-id' && (await page.textContent('#s-speaker-said')) === 'Kitchen speaker read the sample.';
+  await page.selectOption('#s-repeat', '30');
+  await page.check('#s-speak');
+  await page.selectOption('#s-voice', 'Microsoft Zira Desktop - English (United States)');
+  checks.addressHidden = await page.isHidden('#s-speaker-address-row');
+  await page.selectOption('#s-speaker', 'address');
+  checks.addressShown = !(await page.isHidden('#s-speaker-address-row'));
+  await page.fill('#s-speaker-address', 'kitchen');
   await page.click('#settings-form button[type=submit]');
   await settle();
-  const saved = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'save_settings').map((c) => c[1].settings.direct_from));
-  checks.stationsSaved = JSON.stringify(saved) === JSON.stringify([['ND1J', 'WC4Y-7']]);
+  const saves = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'save_settings').map((c) => c[1].settings));
+  checks.addressChecked = (await saves()).length === 0 && (await page.textContent('#s-error')).includes('not an IP address');
+  await page.fill('#s-speaker-address', '192.168.1.40');
+  await page.screenshot({ path: `${OUT}/settings-speech.png`, fullPage: true });
+  await page.click('#settings-form button[type=submit]');
+  await settle();
+  const saved = await saves();
+  checks.stationsSaved = JSON.stringify(saved.map((x) => x.direct_from)) === JSON.stringify([['ND1J', 'WC4Y-7']]);
+  const last = saved[saved.length - 1] || {};
+  checks.speechSaved = last.repeat_seconds === 30 && last.speak === true && last.speaker === '192.168.1.40'
+    && last.voice === 'Microsoft Zira Desktop - English (United States)' && !('repeat_minutes' in last);
   await page.click('#btn-settings');
   await page.waitForSelector('#view-settings:not([hidden])');
   const chips = await page.$$eval('#s-groups li', (l) => l.map((x) => [x.firstChild.textContent, x.className]));

@@ -139,7 +139,8 @@ async fn session_inner(
 
     let mut reconcile = tokio::time::interval(RECONCILE);
     reconcile.tick().await;
-    let mut repeat = tokio::time::interval(Duration::from_secs(10));
+    // Every 5 s, so a 30 s repeat comes 30 to 35 s after the last sound.
+    let mut repeat = tokio::time::interval(Duration::from_secs(5));
     loop {
         tokio::select! {
             item = tokio::time::timeout(SILENCE, stream.next()) => match item {
@@ -252,15 +253,16 @@ async fn check_pending(app: &AppHandle, client: &Client) -> Result<(), Error> {
     Ok(())
 }
 
-/// The sound again, when the operator asked for repeats and an alerted message is unread.
+/// The sound again (only the sound: a message is read aloud once), when the operator asked for
+/// repeats and an alerted message is unread.
 fn repeat_sound(app: &AppHandle, settings: &Settings) {
-    if settings.repeat_minutes == 0 {
+    if settings.repeat_seconds == 0 {
         return;
     }
     let state = app.state::<App>();
     let due = {
         let alerts = lock(&state.alerts);
-        let every = Duration::from_secs(u64::from(settings.repeat_minutes) * 60);
+        let every = Duration::from_secs(u64::from(settings.repeat_seconds));
         !alerts.pending.is_empty() && alerts.last_sound.is_none_or(|t| t.elapsed() >= every)
     };
     if due {
@@ -289,7 +291,10 @@ fn alert(app: &AppHandle, settings: &Settings, fresh: &[Message]) {
             m.source.as_deref().unwrap_or("?")
         ));
     }
-    state.sound(settings);
+    // Muted is quiet everywhere: no sound, no reading aloud here or on the speaker.
+    if state.sound(settings) {
+        state.read_aloud(settings, fresh);
+    }
     if settings.toasts {
         let (title, body) = toast_text(fresh);
         use tauri_plugin_notification::NotificationExt;

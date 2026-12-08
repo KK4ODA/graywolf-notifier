@@ -64,6 +64,8 @@ pub struct App {
     pub alerts: Mutex<Alerts>,
     /// The alert sound's thread.
     pub player: Player,
+    /// Reads new messages aloud, here and on a network speaker.
+    pub voice: crate::voice::Voice,
     /// Bumped to make the watch loop start again with new settings.
     pub restart: watch::Sender<u64>,
     /// The tray's icon and its Mute item, once built.
@@ -79,6 +81,7 @@ pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl App {
     /// The state's starting values.
     pub fn new(dir: PathBuf, settings: Settings, memory: Memory) -> Self {
+        let player = Player::start();
         Self {
             dir,
             settings: Mutex::new(settings),
@@ -86,7 +89,8 @@ impl App {
             client: RwLock::new(None),
             status: Mutex::new(Status { state: "connecting".into(), max_text: gw_client::MAX_MESSAGE_TEXT, ..Status::default() }),
             alerts: Mutex::new(Alerts { seen: Seen::new(5000), pending: BTreeMap::new(), last_sound: None, muted_until: None }),
-            player: Player::start(),
+            player: player.clone(),
+            voice: crate::voice::Voice::start(player),
             restart: watch::channel(0).0,
             tray: Mutex::new(None),
         }
@@ -119,15 +123,29 @@ impl App {
         status
     }
 
-    /// Plays the alert sound unless muted.
-    pub fn sound(&self, settings: &Settings) {
+    /// Plays the alert sound unless muted; false when muted.
+    pub fn sound(&self, settings: &Settings) -> bool {
         let mut alerts = lock(&self.alerts);
         if alerts.muted_until.is_some_and(|u| u > Instant::now()) {
-            return;
+            return false;
         }
         alerts.last_sound = Some(Instant::now());
         drop(alerts);
         self.player.play(spec(settings));
+        true
+    }
+
+    /// Reads new messages aloud where the settings ask, after the alert sound.
+    pub fn read_aloud(&self, settings: &Settings, fresh: &[gw_client::Message]) {
+        if !settings.speak && settings.speaker.is_empty() {
+            return;
+        }
+        self.voice.read(crate::voice::Reading {
+            text: crate::speech::words(fresh),
+            voice: settings.voice.clone(),
+            here: settings.speak.then(|| (settings.device.clone(), settings.volume)),
+            speaker: settings.speaker.clone(),
+        });
     }
 }
 

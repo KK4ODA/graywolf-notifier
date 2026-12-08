@@ -156,6 +156,48 @@ pub struct TestSpec {
     volume: f32,
 }
 
+/// The voices installed in Windows.
+#[tauri::command]
+pub fn voices() -> Result<Vec<String>, String> {
+    crate::speech::voices()
+}
+
+/// Reads a sample in the voice and on the output the Settings page has now.
+#[tauri::command]
+pub async fn test_voice(state: State<'_, App>, voice: String, device: String, volume: f32) -> Result<(), String> {
+    let player = state.player.clone();
+    let text = crate::speech::sample(&state.status().station);
+    tauri::async_runtime::spawn_blocking(move || {
+        let wav = crate::speech::synthesize(&text, &voice)?;
+        player.clip_and_wait(sound::Clip { wav, device, volume })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The network speakers on the local network.
+#[tauri::command]
+pub async fn speakers(app: AppHandle) -> Result<Vec<crate::cast::Speaker>, String> {
+    tauri::async_runtime::spawn_blocking(move || app.state::<App>().voice.speakers())
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Has a network speaker read a sample, and says why if it cannot.
+#[tauri::command]
+pub async fn test_speaker(app: AppHandle, speaker: String, voice: String) -> Result<(), String> {
+    if speaker.trim().is_empty() {
+        return Err("Choose a speaker first.".into());
+    }
+    let text = crate::speech::sample(&app.state::<App>().status().station);
+    tauri::async_runtime::spawn_blocking(move || {
+        let wav = crate::speech::synthesize(&text, &voice)?;
+        app.state::<App>().voice.cast_now(wav, speaker.trim())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Mutes the alert sound for some minutes; 0 unmutes.
 #[tauri::command]
 pub fn mute(app: AppHandle, minutes: u32) {

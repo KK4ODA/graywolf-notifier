@@ -1,4 +1,5 @@
-//! The alert sound, played on a thread of its own on the output the operator picked.
+//! The alert sound and the spoken message, played one after the other on a thread of their own,
+//! on the output the operator picked.
 //!
 //! A station computer usually has two outputs: its speakers and the radio's sound card. Windows'
 //! default output can be either, and a chime sent to the radio's sound card goes on the air, or
@@ -32,12 +33,29 @@ pub struct Spec {
     pub volume: f32,
 }
 
+/// Speech: a WAV file in memory, and where to play it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Clip {
+    /// The WAV file.
+    pub wav: Vec<u8>,
+    /// The output's name; empty for Windows' default.
+    pub device: String,
+    /// 0 to 1.
+    pub volume: f32,
+}
+
+enum Job {
+    Sound(Spec),
+    Clip(Clip),
+}
+
 struct Request {
-    spec: Spec,
+    job: Job,
     reply: Option<mpsc::Sender<Result<(), String>>>,
 }
 
-/// Hands sounds to the playing thread. Sounds asked for while one plays wait their turn.
+/// Hands sounds to the playing thread. Sounds asked for while one plays wait their turn, so the
+/// speech of a message follows its alert sound.
 #[derive(Debug, Clone)]
 pub struct Player {
     tx: mpsc::Sender<Request>,
@@ -51,7 +69,10 @@ impl Player {
             .name("alert-sound".into())
             .spawn(move || {
                 for request in rx {
-                    let result = play(&request.spec);
+                    let result = match &request.job {
+                        Job::Sound(spec) => play(spec),
+                        Job::Clip(clip) => play_clip(clip),
+                    };
                     if let Err(e) = &result {
                         crate::log::line(&format!("sound: {e}"));
                     }
@@ -66,7 +87,12 @@ impl Player {
 
     /// Plays without waiting.
     pub fn play(&self, spec: Spec) {
-        let _ = self.tx.send(Request { spec, reply: None });
+        let _ = self.tx.send(Request { job: Job::Sound(spec), reply: None });
+    }
+
+    /// Plays speech without waiting.
+    pub fn clip(&self, clip: Clip) {
+        let _ = self.tx.send(Request { job: Job::Clip(clip), reply: None });
     }
 
     /// Plays and waits for it to finish, for the Test button: its error is the operator's to see.
@@ -74,9 +100,22 @@ impl Player {
     /// # Errors
     /// Why it could not play.
     pub fn play_and_wait(&self, spec: Spec) -> Result<(), String> {
+        self.wait(Job::Sound(spec), Duration::from_secs(20))
+    }
+
+    /// Plays speech and waits for it to finish, for the Test button.
+    ///
+    /// # Errors
+    /// Why it could not play.
+    pub fn clip_and_wait(&self, clip: Clip) -> Result<(), String> {
+        let seconds = crate::cast::wav_seconds(&clip.wav).unwrap_or(60.0);
+        self.wait(Job::Clip(clip), Duration::from_secs_f32(seconds + 20.0))
+    }
+
+    fn wait(&self, job: Job, limit: Duration) -> Result<(), String> {
         let (reply, answer) = mpsc::channel();
-        self.tx.send(Request { spec, reply: Some(reply) }).map_err(|_| "the sound thread has stopped".to_owned())?;
-        answer.recv_timeout(Duration::from_secs(20)).map_err(|_| "the sound did not finish".to_owned())?
+        self.tx.send(Request { job, reply: Some(reply) }).map_err(|_| "the sound thread has stopped".to_owned())?;
+        answer.recv_timeout(limit).map_err(|_| "the sound did not finish".to_owned())?
     }
 }
 
@@ -123,6 +162,19 @@ fn play(spec: &Spec) -> Result<(), String> {
     }
     sink.sleep_until_end();
     // The stream is dropped here; let its last buffer reach the speakers first.
+    std::thread::sleep(Duration::from_millis(150));
+    Ok(())
+}
+
+fn play_clip(clip: &Clip) -> Result<(), String> {
+    let device = device(&clip.device)?;
+    let (_stream, handle) = OutputStream::try_from_device(&device).map_err(|e| e.to_string())?;
+    let sink = Sink::try_new(&handle).map_err(|e| e.to_string())?;
+    sink.set_volume(clip.volume.clamp(0.0, 1.0));
+    let decoder = rodio::Decoder::new(std::io::Cursor::new(clip.wav.clone()))
+        .map_err(|e| format!("cannot play the speech: {e}"))?;
+    sink.append(decoder);
+    sink.sleep_until_end();
     std::thread::sleep(Duration::from_millis(150));
     Ok(())
 }

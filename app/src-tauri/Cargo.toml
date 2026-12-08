@@ -31,4 +31,17 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 time = { version = "0.3", features = ["serde", "parsing", "formatting"] }
 tokio = { version = "1", features = ["time", "sync", "macros", "rt"] }
+# new versions from GitHub, checked against the release signing key
 tauri-plugin-updater = "2"
+# finding Google Cast speakers on the local network
+mdns-sd = "0.22"
+# the Cast protocol's TLS, with ring as the updater uses
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
+[target."cfg(windows)".dependencies]
+# Windows' own voices, for reading messages aloud
+windows = { version = "0.61", features = ["Media_Core", "Media_SpeechSynthesis", "Storage_Streams", "Foundation", "Foundation_Collections"] }
+
+[dev-dependencies]
+# the stand-in Cast speaker's certificate
+rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }

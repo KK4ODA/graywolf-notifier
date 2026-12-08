@@ -11,6 +11,8 @@ APRS-IS. The notifier never keys the radio. It is an unofficial companion, not p
 
 Status: written against Graywolf 0.14.14. Version 0.1.0 ran on a station with Graywolf 0.14.14 on
 Windows; the tests run the client against a stand-in that answers as Graywolf's source does.
+Reading aloud and the network speaker (0.3.0) are tested against a stand-in Cast speaker, not yet
+against a real Nest or Chromecast.
 
 ## Install
 
@@ -38,8 +40,24 @@ The first start opens **Settings**:
    played into it goes on the air, and keys a radio keyed by VOX. The notifier never switches to
    another output by itself, so the sound stays off the radio even if your speakers are unplugged.
    Press **Test** to hear it.
-5. **Repeat**: play the sound again every few minutes until you read the message.
-6. **Start with Windows**: the notifier starts in the tray when you log in.
+5. **Repeat**: play the sound again every 30 seconds, or every few minutes, until you read the
+   message. Only the sound repeats; a message is read aloud once.
+6. **Read aloud** (optional): tick **Read new messages aloud on this computer** to hear each new
+   message after the sound, on the same output: who sent it (the callsign letter by letter), to
+   which group, and the text. Three messages are read at once at most; the rest are counted.
+   **Voice** lists the voices installed in Windows; Windows' **Settings** > **Time & language** >
+   **Speech** adds more. **Test** reads a sample.
+7. **Speaker** (optional): a speaker elsewhere in the house that reads each new message aloud: a
+   Google Nest speaker or display, a Chromecast, or a speaker or TV with Chromecast built in, on
+   the same network as this computer. The list shows the speakers that answer; **Look again**
+   asks again. If yours is not listed (some routers and guest networks keep speakers from
+   answering), pick **By address** and type its IP address, which the Google Home app shows in
+   the speaker's settings under **Device information**. Press **Test** once after choosing it:
+   the first time, Windows may ask whether Graywolf Notifier may use the network. Allow it on
+   private networks, or the speaker cannot fetch the message. The speaker reads at its own volume
+   and stops whatever it was playing. An Amazon Echo is not supported: it has no way for a
+   program on the network to make it speak without Amazon's cloud.
+8. **Start with Windows**: the notifier starts in the tray when you log in.
 
 Under **Window**, **On a new message, bring this window to the front with its conversation
 open** is on unless you turn it off.
@@ -77,7 +95,8 @@ and is never acknowledged.
 
 A conversation marked **alert** in the list is one whose new messages sound the alert.
 
-**Mute 1 h** silences the sound for an hour; notifications still show. **New** starts a
+**Mute 1 h** silences the sound and reading aloud, here and on the speaker, for an hour;
+notifications still show. **New** starts a
 conversation with any callsign or group label.
 
 ## Updates
@@ -145,8 +164,10 @@ from the newest release.
 
 - `crates/gw-client/`: the Graywolf client: login, the event stream, messages, groups and routes.
   `tests/stand_in.rs` runs it against a stand-in Graywolf.
-- `app/src-tauri/`: the Tauri app: the watch loop (`watcher.rs`), sound (`sound.rs`), updates
-  (`updates.rs`), tray, settings, and the commands the window calls. `windows/hooks.nsh` makes an
+- `app/src-tauri/`: the Tauri app: the watch loop (`watcher.rs`), sound (`sound.rs`), reading
+  aloud (`speech.rs` for the words and Windows' voices, `voice.rs` for where they play), network
+  speakers (`cast.rs`: finding them, the Cast protocol, and the small web server a speaker fetches
+  the speech from), updates (`updates.rs`), tray, settings, and the commands the window calls. `windows/hooks.nsh` makes an
   update's installer wait for the old notifier to finish closing.
 - `app/ui/`: the window's page, plain HTML and JavaScript with no build step.
   `tools/ui_check.cjs` renders it in headless Chromium with made-up data.

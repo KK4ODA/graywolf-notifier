@@ -100,6 +100,10 @@ aside { width: 280px; flex: none; display: flex; flex-direction: column; border-
 .row .add-group input[type="text"] { flex: none; width: 16ch; text-transform: uppercase; }
 input::placeholder { text-transform: none; color: var(--dim); }
 .warn { color: var(--amber); margin: 2px 0 8px 98px; font-size: 13px; }
+.hint, .said { color: var(--dim); margin: 2px 0 8px 98px; font-size: 13px; }
+.said:empty { display: none; }
+.said.error { color: var(--red); }
+.row #s-voice, .row #s-speaker { flex: 1; min-width: 0; }
 .actions { display: flex; align-items: center; gap: 8px; margin-top: 20px; }
 .error { color: var(--red); flex: 1; }
 
