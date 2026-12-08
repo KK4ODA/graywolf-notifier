@@ -21,8 +21,8 @@ use url::Url;
 use crate::sse::{SseItem, SseParser};
 use crate::types::{
     Conversation, ConversationPrefs, ConversationPrefsRequest, Message, MessageChange,
-    MessageEvent, MessageList, MessagePreferences, Route, SendRequest, Tactical, TacticalRequest,
-    Version,
+    MessageEvent, MessageList, MessagePreferences, Route, SendRequest, StationConfig, Tactical,
+    TacticalRequest, Version,
 };
 
 const SESSION_COOKIE: &str = "graywolf_session";
@@ -206,6 +206,14 @@ impl Client {
         self.get("/api/version", &[]).await
     }
 
+    /// The station's callsign.
+    ///
+    /// # Errors
+    /// Any [`Error`].
+    pub async fn station(&self) -> Result<StationConfig, Error> {
+        self.get("/api/station/config", &[]).await
+    }
+
     /// The station-wide message settings: the longest text it sends, and its RF/APRS-IS policy.
     ///
     /// # Errors
@@ -282,6 +290,18 @@ impl Client {
     pub async fn send_message(&self, to: &str, text: &str) -> Result<Message, Error> {
         let body = SendRequest { to: to.to_owned(), text: text.to_owned() };
         self.call(Method::POST, "/api/messages", &body).await
+    }
+
+    /// One message as it stands now; `None` once it has been deleted.
+    ///
+    /// # Errors
+    /// Any [`Error`] but a 404.
+    pub async fn message(&self, id: u64) -> Result<Option<Message>, Error> {
+        match self.get(&format!("/api/messages/{id}"), &[]).await {
+            Ok(m) => Ok(Some(m)),
+            Err(Error::Status { status: 404, .. }) => Ok(None),
+            Err(e) => Err(e),
+        }
     }
 
     /// Marks a message read in Graywolf, which clears its unread badge there too.

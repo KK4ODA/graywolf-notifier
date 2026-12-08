@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Graywolf Notifier",
+  "mainBinaryName": "graywolf-notifier",
+  "version": "0.1.0",
+  "identifier": "com.kk4oda.graywolf-notifier",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Graywolf Notifier",
+        "width": 960,
+        "height": 640,
+        "minWidth": 520,
+        "minHeight": 380,
+        "visible": false,
+        "theme": "Dark"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    },
+    "withGlobalTauri": true
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "publisher": "KK4ODA",
+    "category": "Utility",
+    "shortDescription": "Alerts for Graywolf APRS messages",
+    "longDescription": "Sounds an alert when Graywolf APRS receives a message for the station or a watched group, and replies through Graywolf by RF or APRS-IS.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico"
+      }
+    }
+  }
+}

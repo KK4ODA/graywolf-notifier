@@ -237,6 +237,14 @@ pub struct SendRequest {
     pub text: String,
 }
 
+/// `GET /api/station/config`: the station's callsign, the one direct messages are addressed to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct StationConfig {
+    /// Such as `KK4ODA-10`; empty until the operator sets it.
+    #[serde(default)]
+    pub callsign: String,
+}
+
 /// `GET /api/version`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Version {

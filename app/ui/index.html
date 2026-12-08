@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Graywolf Notifier</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <span id="lamp" class="lamp" title="Connection to Graywolf"></span>
+    <span id="status-text" class="status-text">Starting</span>
+    <span class="spacer"></span>
+    <button id="btn-mute" type="button" title="Silence the alert sound for an hour; toasts still show">Mute 1 h</button>
+    <button id="btn-graywolf" type="button" title="Open Graywolf's own web page in the browser">Graywolf</button>
+    <button id="btn-settings" type="button" title="Graywolf address, login, what to watch, the sound">Settings</button>
+  </header>
+
+  <div id="notice" class="notice" hidden></div>
+
+  <main id="view-messages">
+    <aside>
+      <div class="aside-head">
+        <span>Conversations</span>
+        <button id="btn-new" type="button" class="quiet" title="Write to a callsign or a group label">New</button>
+      </div>
+      <ul id="conversations" class="conversations"></ul>
+      <p id="conversations-empty" class="empty" hidden>No conversations yet.</p>
+    </aside>
+
+    <section class="thread">
+      <div class="thread-head">
+        <div id="new-to-row" class="new-to" hidden>
+          <label for="new-to">To</label>
+          <input id="new-to" type="text" maxlength="9" placeholder="Callsign or group" spellcheck="false" autocomplete="off">
+        </div>
+        <div id="thread-title" class="thread-title">Pick a conversation</div>
+        <span class="spacer"></span>
+        <label for="route" class="route-label" title="How Graywolf sends in this conversation. Graywolf keeps the choice; its own web page shows it too.">Send by</label>
+        <select id="route" disabled title="How Graywolf sends in this conversation. Graywolf keeps the choice; its own web page shows it too.">
+          <option value="">Graywolf's default</option>
+          <option value="rf_only">RF only</option>
+          <option value="is_only">APRS-IS only</option>
+          <option value="both">RF and APRS-IS</option>
+        </select>
+      </div>
+      <ol id="messages" class="messages"></ol>
+      <form id="composer" class="composer">
+        <input id="text" type="text" placeholder="Reply" spellcheck="true" autocomplete="off" disabled>
+        <span id="count" class="count" title="Characters used of the most the station sends">0/67</span>
+        <button id="btn-send" type="submit" class="primary" disabled>Send</button>
+      </form>
+    </section>
+  </main>
+
+  <main id="view-settings" class="settings" hidden>
+    <form id="settings-form">
+      <h2>Graywolf</h2>
+      <div class="row">
+        <label for="s-address">Address</label>
+        <input id="s-address" type="text" spellcheck="false" title="Where Graywolf's web page answers. On the same computer: http://127.0.0.1:8080">
+      </div>
+      <div class="row">
+        <label for="s-username">Username</label>
+        <input id="s-username" type="text" spellcheck="false" autocomplete="off" title="The login of Graywolf's web page">
+      </div>
+      <div class="row">
+        <label for="s-password">Password</label>
+        <input id="s-password" type="password" autocomplete="off" title="Kept in Windows Credential Manager, not in a file. Leave empty to keep the one stored.">
+      </div>
+
+      <h2>Alert on</h2>
+      <div class="row">
+        <span class="label"></span>
+        <label class="check"><input id="s-direct" type="checkbox"> Direct messages to <span id="s-station">the station</span></label>
+      </div>
+      <div class="row top">
+        <span class="label">Groups</span>
+        <div class="groups">
+          <ul id="s-groups" class="chips"></ul>
+          <div class="add-group">
+            <input id="s-group-new" type="text" maxlength="9" placeholder="Group label" spellcheck="false" autocomplete="off" title="A group label (Graywolf calls it a tactical callsign), such as AMIGOS. Saving adds it to Graywolf, which keeps messages to a group only while its label is listed.">
+            <button id="s-group-add" type="button">Add</button>
+          </div>
+        </div>
+      </div>
+
+      <h2>Sound</h2>
+      <div class="row">
+        <label for="s-sound">Sound</label>
+        <select id="s-sound">
+          <option value="chime">Chime</option>
+          <option value="bell">Bell</option>
+          <option value="file">A sound file</option>
+          <option value="off">No sound</option>
+        </select>
+        <button id="s-test" type="button" title="Play it on the output below">Test</button>
+      </div>
+      <div class="row" id="s-file-row" hidden>
+        <label for="s-file">File</label>
+        <input id="s-file" type="text" spellcheck="false" placeholder="C:\Users\you\Music\alert.wav" title="A WAV, MP3, FLAC or Ogg file. It plays for 10 seconds at most.">
+      </div>
+      <div class="row">
+        <label for="s-device">Output</label>
+        <select id="s-device"></select>
+      </div>
+      <p class="warn">Pick the computer's speakers, not the radio's sound card. A sound played into the radio's sound card goes on the air, and keys a radio keyed by VOX.</p>
+      <div class="row">
+        <label for="s-volume">Volume</label>
+        <input id="s-volume" type="range" min="0" max="1" step="0.05">
+      </div>
+      <div class="row">
+        <label for="s-repeat">Repeat</label>
+        <select id="s-repeat" title="Play the sound again while an alerted message is unread">
+          <option value="0">Never</option>
+          <option value="1">Every minute</option>
+          <option value="2">Every 2 minutes</option>
+          <option value="5">Every 5 minutes</option>
+          <option value="10">Every 10 minutes</option>
+        </select>
+      </div>
+
+      <h2>Window</h2>
+      <div class="row"><span class="label"></span><label class="check"><input id="s-toasts" type="checkbox"> Show a Windows notification</label></div>
+      <div class="row"><span class="label"></span><label class="check"><input id="s-raise" type="checkbox"> Bring this window to the front on a new message</label></div>
+      <div class="row"><span class="label"></span><label class="check"><input id="s-autostart" type="checkbox"> Start with Windows, in the tray</label></div>
+
+      <div class="actions">
+        <span id="s-error" class="error"></span>
+        <button id="s-folder" type="button" class="quiet" title="The folder with the settings and the log">Log folder</button>
+        <button id="s-cancel" type="button">Cancel</button>
+        <button id="s-save" type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>
