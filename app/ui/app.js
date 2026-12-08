@@ -24,6 +24,10 @@ const view = {
   hint: null,
   // The conversation the banner offers: { kind, key, from }.
   banner: null,
+  // The stations whose direct messages alert, as the Settings form holds them.
+  stations: [],
+  // What the notifier knows of newer versions.
+  update: null,
 };
 
 // Messages an alert announced, by id, with their conversation's key. They and their
@@ -419,6 +423,8 @@ async function openSettings() {
   $("s-password").value = "";
   $("s-password").placeholder = v.has_password ? "Stored; type to replace" : "";
   $("s-direct").checked = s.direct;
+  view.stations = [...(s.direct_from || [])];
+  renderStations();
   $("s-station").textContent = (view.status && view.status.station) || "the station";
   $("s-sound").value = s.sound;
   $("s-file").value = s.sound_file;
@@ -474,6 +480,39 @@ function renderGroups() {
   }
 }
 
+function renderStations() {
+  const list = $("s-stations");
+  list.replaceChildren();
+  for (const call of view.stations) {
+    const li = el("li", "", call);
+    const x = el("button", "", "×");
+    x.type = "button";
+    x.title = `Stop alerting on direct messages from ${call}`;
+    x.addEventListener("click", () => {
+      view.stations = view.stations.filter((n) => n !== call);
+      renderStations();
+    });
+    li.append(x);
+    list.append(li);
+  }
+  $("s-stations-any").hidden = view.stations.length > 0;
+  $("s-from-row").classList.toggle("off", !$("s-direct").checked);
+}
+
+function addStation() {
+  const call = $("s-station-new").value.trim().toUpperCase();
+  if (!call) return true;
+  if (!/^[A-Z0-9]{1,6}(-[A-Z0-9]{1,2})?$/.test(call)) {
+    $("s-error").textContent = `${call} is not a callsign: up to six letters and digits, and an SSID after a dash.`;
+    return false;
+  }
+  if (!view.stations.includes(call)) view.stations.push(call);
+  $("s-station-new").value = "";
+  $("s-error").textContent = "";
+  renderStations();
+  return true;
+}
+
 function addGroup() {
   const g = $("s-group-new").value.trim().toUpperCase();
   if (!g) return;
@@ -493,6 +532,7 @@ function formSettings() {
     address: $("s-address").value,
     username: $("s-username").value,
     direct: $("s-direct").checked,
+    direct_from: view.stations,
     groups: view.groups,
     sound: $("s-sound").value,
     sound_file: $("s-file").value,
@@ -508,6 +548,7 @@ function formSettings() {
 async function saveSettings(event) {
   event.preventDefault();
   addGroup();
+  if (!addStation()) return;
   const password = $("s-password").value;
   try {
     await invoke("save_settings", { settings: formSettings(), password: password || null });
@@ -532,6 +573,51 @@ async function testSound() {
     $("s-error").textContent = String(e);
   } finally {
     $("s-test").disabled = false;
+  }
+}
+
+// --- updates --------------------------------------------------------------
+
+// The banner offers a newer version once a check has found one; Settings says the version
+// running and how the last check went.
+function showUpdate(u) {
+  if (!u) return;
+  view.update = u;
+  $("s-version").textContent = `Version ${u.current}`;
+  const state = $("s-update");
+  state.classList.toggle("error", Boolean(u.error));
+  if (u.installing) state.textContent = `Installing version ${u.available}`;
+  else if (u.checking) state.textContent = "Checking";
+  else if (u.error) state.textContent = u.error;
+  else if (u.available) state.textContent = `Version ${u.available} is available`;
+  else if (u.checked_at) state.textContent = `Up to date, checked ${clock(new Date(u.checked_at * 1000).toISOString())}`;
+  else state.textContent = "";
+  $("s-check").disabled = u.checking || u.installing;
+  const banner = $("update-banner");
+  if (u.installing) {
+    $("update-banner-text").textContent = `Installing version ${u.available}. The notifier closes and starts again by itself.`;
+    $("update-install").hidden = true;
+    banner.hidden = false;
+  } else if (u.available) {
+    $("update-banner-text").textContent = u.error
+      ? u.error
+      : `Version ${u.available} of the notifier is ready to install.`;
+    $("update-banner-text").title = u.notes || "";
+    $("update-install").hidden = false;
+    banner.hidden = false;
+  } else {
+    banner.hidden = true;
+  }
+}
+
+async function installUpdate() {
+  $("update-install").disabled = true;
+  try {
+    await invoke("install_update");
+  } catch (e) {
+    showUpdate({ ...view.update, error: String(e) });
+  } finally {
+    $("update-install").disabled = false;
   }
 }
 
@@ -568,6 +654,16 @@ function wire() {
   $("s-cancel").addEventListener("click", closeSettings);
   $("s-folder").addEventListener("click", () => invoke("open_folder"));
   $("s-group-add").addEventListener("click", addGroup);
+  $("s-station-add").addEventListener("click", addStation);
+  $("s-station-new").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      addStation();
+    }
+  });
+  $("s-direct").addEventListener("change", renderStations);
+  $("s-check").addEventListener("click", async () => showUpdate(await invoke("check_update")));
+  $("update-install").addEventListener("click", installUpdate);
   $("s-group-new").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -589,6 +685,8 @@ async function start() {
     loadThreadSoon();
   });
   await listen("gw-alert", (e) => onAlert(e.payload));
+  await listen("gw-update", (e) => showUpdate(e.payload));
+  showUpdate(await invoke("update_status"));
   await listen("gw-change", (e) => {
     loadConversationsSoon();
     const m = e.payload.message;

@@ -28,10 +28,12 @@ const stub = `
     { id: 7, direction: "out", status: "acked", from_call: "KK4ODA-10", to_call: "ND1J", text: "Are you on 40 tonight?", created_at: ago(40), unread: false, thread_kind: "dm", thread_key: "ND1J", attempts: 1 },
     { id: 8, direction: "in", status: "received", from_call: "ND1J", to_call: "KK4ODA-10", text: "QSL, 73", created_at: ago(1), source: "rf", path: "WIDE1-1", unread: true, thread_kind: "dm", thread_key: "ND1J", attempts: 0 },
   ];
-  const settings = { settings: { address: "http://127.0.0.1:8080", username: "kk4oda", direct: true, groups: ["AMIGOS", "NET"], sound: "chime", sound_file: "", device: "", volume: 0.8, repeat_minutes: 5, toasts: true, bring_to_front: true, start_with_windows: true },
+  const settings = { settings: { address: "http://127.0.0.1:8080", username: "kk4oda", direct: true, groups: ["AMIGOS", "NET"], sound: "chime", sound_file: "", device: "", volume: 0.8, repeat_minutes: 5, toasts: true, bring_to_front: true, start_with_windows: true, direct_from: ["ND1J"] },
     has_password: true, outputs: ["Speakers (Realtek(R) Audio)", "Speakers (USB Audio CODEC)"], default_output: "Speakers (USB Audio CODEC)" };
   window.__calls = [];
-  const answers = { status, conversations, thread: (a) => (a.key === "ND1J" ? nd1j : thread), settings, route: "rf_only", mark_read: null };
+  const update = { current: "0.2.0", available: "0.2.1", notes: "Fixes", checking: false, installing: false, checked_at: Math.floor(now / 1000), error: null };
+  const answers = { status, conversations, thread: (a) => (a.key === "ND1J" ? nd1j : thread), settings, route: "rf_only", mark_read: null,
+    update_status: update, check_update: { ...update, available: null } };
   const listeners = {};
   window.__emit = (name, payload) => (listeners[name] || []).forEach((f) => f({ payload }));
   window.__TAURI__ = {
@@ -115,9 +117,35 @@ async function main() {
   const sendEnabled = !(await page.isDisabled('#btn-send'));
   await page.fill('#text', 'x'.repeat(68));
   const overDisabled = await page.isDisabled('#btn-send');
+  // 3. A newer version: the banner offers it. Settings names the version running.
+  checks.updateOffered = (await page.textContent('#update-banner-text')).includes('0.2.1') && !(await page.isHidden('#update-banner'));
+
   await page.click('#btn-settings');
   await page.waitForSelector('#view-settings:not([hidden])');
+  checks.versionShown = (await page.textContent('#s-version')) === 'Version 0.2.0';
+
+  // 4. The stations whose direct messages alert.
+  const stations = () => page.$$eval('#s-stations li', (l) => l.map((x) => x.firstChild.textContent));
+  checks.stationsListed = (await stations()).join() === 'ND1J' && (await page.isHidden('#s-stations-any'));
+  await page.fill('#s-station-new', 'wc4y-7');
+  await page.press('#s-station-new', 'Enter');
+  await page.fill('#s-station-new', 'TOOLONG1');
+  await page.click('#s-station-add');
+  checks.stationsChecked = (await stations()).join() === 'ND1J,WC4Y-7' && (await page.textContent('#s-error')).includes('not a callsign');
+  await page.fill('#s-station-new', '');
   await page.screenshot({ path: `${OUT}/settings.png`, fullPage: true });
+  await page.click('#s-direct');
+  checks.stationsGreyWithoutDirect = await page.$eval('#s-from-row', (e) => e.classList.contains('off'));
+  await page.click('#s-direct');
+  await page.click('#s-check');
+  await settle();
+  checks.checkSaysUpToDate = (await page.textContent('#s-update')).startsWith('Up to date') && (await page.isHidden('#update-banner'));
+  await page.click('#settings-form button[type=submit]');
+  await settle();
+  const saved = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'save_settings').map((c) => c[1].settings.direct_from));
+  checks.stationsSaved = JSON.stringify(saved) === JSON.stringify([['ND1J', 'WC4Y-7']]);
+  await page.click('#btn-settings');
+  await page.waitForSelector('#view-settings:not([hidden])');
   const chips = await page.$$eval('#s-groups li', (l) => l.map((x) => [x.firstChild.textContent, x.className]));
   const calls = await page.evaluate(() => window.__calls.map((c) => c[0]));
   console.log(JSON.stringify({ errors, checks, count, route, sendEnabled, overDisabled, chips, calls }, null, 1));

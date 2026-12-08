@@ -115,6 +115,15 @@ input::placeholder { text-transform: none; color: var(--dim); }
   margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); background: #3a2a10;
   color: var(--amber); font-size: 15px; font-weight: 600; cursor: text;
 }
+.update-banner {
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  background: #13304a; border-bottom: 1px solid var(--line);
+}
+.update-banner button { background: var(--blue); color: #16181b; border-color: var(--blue); font-weight: 600; }
+.update-state { color: var(--dim); }
+.update-state.error { color: var(--red); }
+.any { margin: 0 0 6px; color: var(--dim); }
+.row.off { opacity: 0.45; }
 .alert-banner {
   display: flex; align-items: center; gap: 12px; padding: 8px 12px;
   background: var(--amber); color: #16181b; font-weight: 600;

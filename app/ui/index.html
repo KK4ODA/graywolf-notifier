@@ -18,6 +18,10 @@
   </header>
 
   <div id="notice" class="notice" hidden></div>
+  <div id="update-banner" class="update-banner" hidden>
+    <span id="update-banner-text"></span>
+    <button id="update-install" type="button" title="Download it, check its signature, and install it. The notifier closes for the installer and starts again by itself.">Install and restart</button>
+  </div>
   <div id="alert-banner" class="alert-banner" hidden>
     <span id="alert-banner-text"></span>
     <button id="alert-banner-show" type="button" title="Open the conversation; what you were typing is kept for its own conversation">Show it</button>
@@ -80,6 +84,17 @@
         <span class="label"></span>
         <label class="check"><input id="s-direct" type="checkbox"> Direct messages to <span id="s-station">the station</span></label>
       </div>
+      <div class="row top" id="s-from-row">
+        <span class="label">From</span>
+        <div class="groups">
+          <ul id="s-stations" class="chips"></ul>
+          <p id="s-stations-any" class="any">Any station. Add callsigns to hear only those.</p>
+          <div class="add-group">
+            <input id="s-station-new" type="text" maxlength="9" placeholder="Callsign" spellcheck="false" autocomplete="off" title="Only direct messages from the stations listed sound the alert; the others still show here, silently. A callsign without an SSID covers all of its SSIDs (ND1J covers ND1J-7); one with an SSID covers only itself.">
+            <button id="s-station-add" type="button">Add</button>
+          </div>
+        </div>
+      </div>
       <div class="row top">
         <span class="label">Groups</span>
         <div class="groups">
@@ -130,6 +145,13 @@
       <div class="row"><span class="label"></span><label class="check"><input id="s-toasts" type="checkbox"> Show a Windows notification</label></div>
       <div class="row"><span class="label"></span><label class="check"><input id="s-front" type="checkbox"> On a new message, bring this window to the front with its conversation open</label></div>
       <div class="row"><span class="label"></span><label class="check"><input id="s-autostart" type="checkbox"> Start with Windows, in the tray</label></div>
+
+      <h2>Version</h2>
+      <div class="row">
+        <span class="label" id="s-version"></span>
+        <button id="s-check" type="button" title="Ask GitHub for the newest release now. The notifier also checks a minute after it starts and every six hours.">Check for updates</button>
+        <span id="s-update" class="update-state"></span>
+      </div>
 
       <div class="actions">
         <span id="s-error" class="error"></span>

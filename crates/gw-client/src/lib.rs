@@ -15,7 +15,7 @@ pub mod watch;
 
 pub use client::{Client, Error, EventStream, StreamItem};
 pub use types::*;
-pub use watch::{Seen, WatchRules, addressee};
+pub use watch::{Seen, WatchRules, addressee, station};
 
 /// APRS's limit on message text (APRS 1.01, chapter 14), which Graywolf enforces unless its
 /// operator raised it.

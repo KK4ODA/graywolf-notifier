@@ -1,6 +1,6 @@
-# Builds the Windows installer. It runs only when asked (Actions, "Run workflow") or for a
-# version tag, never on an ordinary push: this is a private repository, and once the account's
-# included Actions minutes are spent its runs are billed, Windows minutes at twice the Linux rate.
+# Builds the Windows installer. For a version tag it also signs the installer for the updater and
+# publishes it with latest.json, which installed copies read to learn of the new version. It runs
+# when started by hand (Actions, "Run workflow") or for a tag v*, never on an ordinary push.
 name: Windows installer
 
 on:
@@ -27,17 +27,63 @@ jobs:
   windows:
     needs: test
     runs-on: windows-latest
+    env:
+      # The updater's signing key: secrets set in the repository's settings. The public half is
+      # plugins.updater.pubkey in tauri.conf.json; installed copies refuse what it did not sign.
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Release checks
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        # A release whose latest.json disagreed with the program's own version would offer itself
+        # again at every check; one without the key could not be installed by the updater.
+        run: |
+          conf=app/src-tauri/tauri.conf.json
+          version=$(python -c "import json; print(json.load(open('$conf'))['version'])")
+          pubkey=$(python -c "import json; print(json.load(open('$conf'))['plugins']['updater']['pubkey'])")
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match version $version in $conf"; exit 1
+          fi
+          if [ -z "$pubkey" ]; then echo "::error::$conf has no updater public key"; exit 1; fi
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "::error::The repository secret TAURI_SIGNING_PRIVATE_KEY is not set"; exit 1
+          fi
       - name: Notifier tests
         run: cargo test --workspace
       - name: Installer
-        run: npx --yes @tauri-apps/cli@${{ env.TAURI_CLI }} build --bundles nsis
+        shell: bash
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            npx --yes @tauri-apps/cli@$TAURI_CLI build --bundles nsis
+          else
+            # A trial build without the key: the installer only, no updater signature.
+            npx --yes @tauri-apps/cli@$TAURI_CLI build --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          fi
+      - name: Release files
+        shell: bash
+        # Names without spaces, so the address in latest.json is the asset's own.
+        run: |
+          version=$(python -c "import json; print(json.load(open('app/src-tauri/tauri.conf.json'))['version'])")
+          src="target/release/bundle/nsis/Graywolf Notifier_${version}_x64-setup.exe"
+          name="graywolf-notifier_${version}_x64-setup.exe"
+          mkdir dist
+          cp "$src" "dist/$name"
+          if [ -f "$src.sig" ]; then
+            cp "$src.sig" "dist/$name.sig"
+            python tools/latest_json.py --version "$version" \
+              --url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$version/$name" \
+              --signature "dist/$name.sig" \
+              --notes "What changed: https://github.com/$GITHUB_REPOSITORY/releases/tag/v$version" \
+              --out dist/latest.json
+          fi
+          ls -l dist
       - uses: actions/upload-artifact@v4
         with:
           name: graywolf-notifier-windows
-          path: target/release/bundle/nsis/*.exe
+          path: dist/*
           retention-days: 7
       - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -45,12 +91,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # A release published on GitHub's page creates the tag that starts this run: keep its
-        # title and notes and add the installer. A tag pushed from git gets a release made here.
+        # title and notes and add the files. A tag pushed from git gets a release made here.
         run: |
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" target/release/bundle/nsis/*.exe --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
           else
-            gh release create "$GITHUB_REF_NAME" target/release/bundle/nsis/*.exe \
+            gh release create "$GITHUB_REF_NAME" dist/* \
               --title "Graywolf Notifier ${GITHUB_REF_NAME#v}" \
-              --notes "Windows installer. It is not signed: Windows SmartScreen asks first (More info, then Run anyway). The README says how to set it up."
+              --notes "Windows installer. It is not signed by a publisher: Windows SmartScreen asks first (More info, then Run anyway). The README says how to set it up. Installed copies from 0.2.0 on offer this version by themselves."
           fi

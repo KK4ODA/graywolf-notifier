@@ -30,6 +30,8 @@ pub struct Settings {
     pub username: String,
     /// Alert on direct messages to the station's callsign.
     pub direct: bool,
+    /// Only from these stations, upper case; empty is from every station.
+    pub direct_from: Vec<String>,
     /// Alert on messages to these group labels (Graywolf's tactical callsigns), upper case.
     pub groups: Vec<String>,
     /// The alert sound.
@@ -58,6 +60,7 @@ impl Default for Settings {
             address: "http://127.0.0.1:8080".into(),
             username: String::new(),
             direct: true,
+            direct_from: Vec::new(),
             groups: Vec::new(),
             sound: SoundChoice::Chime,
             sound_file: String::new(),
@@ -94,6 +97,17 @@ impl Settings {
             }
         }
         self.groups = groups;
+        let mut stations: Vec<String> = Vec::new();
+        for s in &self.direct_from {
+            if s.trim().is_empty() {
+                continue;
+            }
+            let s = gw_client::station(s)?;
+            if !stations.contains(&s) {
+                stations.push(s);
+            }
+        }
+        self.direct_from = stations;
         self.address = self.address.trim().trim_end_matches('/').to_owned();
         self.username = self.username.trim().to_owned();
         self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, 1.0) } else { 0.8 };
@@ -103,7 +117,11 @@ impl Settings {
 
     /// The alert rules these settings ask for.
     pub fn rules(&self) -> gw_client::WatchRules {
-        gw_client::WatchRules { direct: self.direct, groups: self.groups.clone() }
+        gw_client::WatchRules {
+            direct: self.direct,
+            direct_from: self.direct_from.clone(),
+            groups: self.groups.clone(),
+        }
     }
 }
 
@@ -166,6 +184,7 @@ mod tests {
         let s = Settings {
             address: " http://127.0.0.1:8080/ ".into(),
             groups: vec!["amigos".into(), " ".into(), "AMIGOS".into(), "ares-net".into()],
+            direct_from: vec!["nd1j".into(), "ND1J".into(), "wc4y-7".into()],
             volume: 3.0,
             repeat_minutes: 500,
             ..Settings::default()
@@ -173,9 +192,12 @@ mod tests {
         let t = s.tidied().unwrap();
         assert_eq!(t.address, "http://127.0.0.1:8080");
         assert_eq!(t.groups, vec!["AMIGOS", "ARES-NET"]);
+        assert_eq!(t.direct_from, vec!["ND1J", "WC4Y-7"]);
         assert!((t.volume - 1.0).abs() < f32::EPSILON);
         assert_eq!(t.repeat_minutes, 60);
         let bad = Settings { groups: vec!["NOT A LABEL".into()], ..Settings::default() };
+        assert!(bad.tidied().is_err());
+        let bad = Settings { direct_from: vec!["AMIGOS-NET".into()], ..Settings::default() };
         assert!(bad.tidied().is_err());
     }
 

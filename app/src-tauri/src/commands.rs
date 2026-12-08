@@ -76,15 +76,12 @@ pub struct ConversationView {
 #[tauri::command]
 pub async fn conversations(state: State<'_, App>) -> Result<Vec<ConversationView>, String> {
     let list = client(&state).await?.conversations().await.map_err(|e| e.to_string())?;
-    let settings = state.settings();
+    let rules = state.settings().rules();
     Ok(list
         .into_iter()
         .filter(|c| !c.archived)
         .map(|c| {
-            let watched = match c.thread_kind.as_str() {
-                "dm" => settings.direct,
-                _ => settings.groups.iter().any(|g| g.eq_ignore_ascii_case(&c.thread_key)),
-            };
+            let watched = rules.covers(&c.thread_kind, &c.thread_key);
             ConversationView { conversation: c, watched }
         })
         .collect())
@@ -186,4 +183,22 @@ pub fn open_folder(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let dir = app.state::<App>().dir.clone();
     app.opener().open_path(dir.to_string_lossy(), None::<&str>).map_err(|e| e.to_string())
+}
+
+/// What the window shows of updates.
+#[tauri::command]
+pub fn update_status(app: AppHandle) -> crate::updates::UpdateView {
+    app.state::<crate::updates::Updates>().view()
+}
+
+/// Checks for a newer version now.
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> crate::updates::UpdateView {
+    crate::updates::check(&app).await
+}
+
+/// Installs the newer version the last check found; the notifier closes for its installer.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Result<(), String> {
+    crate::updates::install(&app).await
 }

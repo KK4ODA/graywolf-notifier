@@ -9,6 +9,7 @@ mod settings;
 mod sound;
 mod state;
 mod tray;
+mod updates;
 mod watcher;
 
 use tauri::{Manager, WindowEvent};
@@ -26,6 +27,7 @@ fn main() {
             Some(vec!["--hidden"]),
         ))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -34,12 +36,14 @@ fn main() {
             let settings: Settings = read_json(&dir.join("settings.json"));
             let memory: Memory = read_json(&dir.join("state.json"));
             app.manage(App::new(dir, settings, memory));
+            app.manage(updates::Updates::default());
             tray::build(app.handle())?;
             // Started with Windows it goes straight to the tray; started by hand it shows itself.
             if !std::env::args().any(|a| a == "--hidden") {
                 show_window(app.handle());
             }
             tauri::async_runtime::spawn(watcher::run(app.handle().clone()));
+            tauri::async_runtime::spawn(updates::run(app.handle().clone()));
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -63,6 +67,9 @@ fn main() {
             commands::mute,
             commands::open_graywolf,
             commands::open_folder,
+            commands::update_status,
+            commands::check_update,
+            commands::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("the notifier could not start");
