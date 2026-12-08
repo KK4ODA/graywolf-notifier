@@ -110,10 +110,11 @@ On Windows, with [Rust](https://rustup.rs) (the MSVC toolchain and Visual Studio
 tools) and [Node.js](https://nodejs.org):
 
 ```powershell
-npx --yes @tauri-apps/cli@2.12.3 build --bundles nsis
+npx.cmd --yes @tauri-apps/cli@2.12.3 build --bundles nsis
 ```
 
-The installer lands in `target\release\bundle\nsis\`. `cargo test --workspace` runs the tests.
+The installer lands in `target\release\bundle\nsis\`. In PowerShell, `npx.cmd` runs where `npx`
+is refused because running scripts is disabled; it changes no setting. `cargo test --workspace` runs the tests.
 
 The **Windows installer** workflow does the same on GitHub when started by hand. A version tag
 `v*` also publishes a release.
@@ -126,7 +127,8 @@ an installer it did not sign. Keep the private key and its password safe: withou
 can be published to installed copies.
 
 ```powershell
-npx --yes @tauri-apps/cli@2.12.3 signer generate -w $env:USERPROFILE\.tauri\graywolf-notifier.key
+New-Item -ItemType Directory -Force $env:USERPROFILE\.tauri
+npx.cmd --yes @tauri-apps/cli@2.12.3 signer generate -w $env:USERPROFILE\.tauri\graywolf-notifier.key
 ```
 
 Put the key file's contents and its password in the repository's secrets
