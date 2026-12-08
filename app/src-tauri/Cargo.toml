@@ -1,0 +1,33 @@
+[package]
+name = "graywolf-notifier"
+description = "Windows companion for Graywolf APRS: an alert for watched messages, and replies by RF or APRS-IS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+gw-client = { path = "../../crates/gw-client" }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+# toasts in the Windows notification centre
+tauri-plugin-notification = "2"
+# one copy: starting it again brings up the window already running
+tauri-plugin-single-instance = "2"
+# the "Start with Windows" box
+tauri-plugin-autostart = "2"
+# Graywolf's own web UI in the default browser
+tauri-plugin-opener = "2"
+# the alert sound, on the output the operator picks (never by accident into the radio's codec)
+rodio = "0.20"
+# the Graywolf password, in Windows Credential Manager rather than a file
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+time = { version = "0.3", features = ["serde", "parsing", "formatting"] }
+tokio = { version = "1", features = ["time", "sync", "macros", "rt"] }

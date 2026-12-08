@@ -1,0 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["crates/gw-client", "app/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+[profile.release]
+# A tray program that sits idle all day: small beats fast.
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
