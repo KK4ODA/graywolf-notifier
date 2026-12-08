@@ -18,6 +18,10 @@
   </header>
 
   <div id="notice" class="notice" hidden></div>
+  <div id="alert-banner" class="alert-banner" hidden>
+    <span id="alert-banner-text"></span>
+    <button id="alert-banner-show" type="button" title="Open the conversation; what you were typing is kept for its own conversation">Show it</button>
+  </div>
 
   <main id="view-messages">
     <aside>
@@ -46,6 +50,7 @@
         </select>
       </div>
       <ol id="messages" class="messages"></ol>
+      <p id="reply-hint" class="reply-hint" hidden></p>
       <form id="composer" class="composer">
         <input id="text" type="text" placeholder="Reply" spellcheck="true" autocomplete="off" disabled>
         <span id="count" class="count" title="Characters used of the most the station sends">0/67</span>
@@ -123,7 +128,7 @@
 
       <h2>Window</h2>
       <div class="row"><span class="label"></span><label class="check"><input id="s-toasts" type="checkbox"> Show a Windows notification</label></div>
-      <div class="row"><span class="label"></span><label class="check"><input id="s-raise" type="checkbox"> Bring this window to the front on a new message</label></div>
+      <div class="row"><span class="label"></span><label class="check"><input id="s-front" type="checkbox"> On a new message, bring this window to the front with its conversation open</label></div>
       <div class="row"><span class="label"></span><label class="check"><input id="s-autostart" type="checkbox"> Start with Windows, in the tray</label></div>
 
       <div class="actions">

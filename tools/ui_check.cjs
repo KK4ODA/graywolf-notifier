@@ -1,5 +1,6 @@
 // Renders the notifier's page in headless Chromium with made-up answers in place of the notifier's
-// commands, checks for script errors and a few behaviours, and saves two screenshots.
+// commands, checks for script errors and a few behaviours (an alert among them), and saves
+// screenshots. It prints what it found and exits 1 when a check fails.
 // Run: node tools/ui_check.cjs app/ui <output folder>   (needs Playwright with Chromium)
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -23,17 +24,23 @@ const stub = `
     { id: 2, direction: "out", status: "sent", from_call: "KK4ODA-10", to_call: "AMIGOS", text: "Yes, from the shack", created_at: ago(48), unread: false, thread_kind: "tactical", thread_key: "AMIGOS", attempts: 1 },
     { id: 3, direction: "in", status: "received", from_call: "W4TGA", to_call: "AMIGOS", text: "Net starts at 2000 on 146.52", created_at: ago(2), source: "is", unread: true, thread_kind: "tactical", thread_key: "AMIGOS", attempts: 0 },
   ];
-  const settings = { settings: { address: "http://127.0.0.1:8080", username: "kk4oda", direct: true, groups: ["AMIGOS", "NET"], sound: "chime", sound_file: "", device: "", volume: 0.8, repeat_minutes: 5, toasts: true, raise_window: false, start_with_windows: true },
+  const nd1j = [
+    { id: 7, direction: "out", status: "acked", from_call: "KK4ODA-10", to_call: "ND1J", text: "Are you on 40 tonight?", created_at: ago(40), unread: false, thread_kind: "dm", thread_key: "ND1J", attempts: 1 },
+    { id: 8, direction: "in", status: "received", from_call: "ND1J", to_call: "KK4ODA-10", text: "QSL, 73", created_at: ago(1), source: "rf", path: "WIDE1-1", unread: true, thread_kind: "dm", thread_key: "ND1J", attempts: 0 },
+  ];
+  const settings = { settings: { address: "http://127.0.0.1:8080", username: "kk4oda", direct: true, groups: ["AMIGOS", "NET"], sound: "chime", sound_file: "", device: "", volume: 0.8, repeat_minutes: 5, toasts: true, bring_to_front: true, start_with_windows: true },
     has_password: true, outputs: ["Speakers (Realtek(R) Audio)", "Speakers (USB Audio CODEC)"], default_output: "Speakers (USB Audio CODEC)" };
   window.__calls = [];
-  const answers = { status, conversations, thread, settings, route: "rf_only", mark_read: null };
+  const answers = { status, conversations, thread: (a) => (a.key === "ND1J" ? nd1j : thread), settings, route: "rf_only", mark_read: null };
+  const listeners = {};
+  window.__emit = (name, payload) => (listeners[name] || []).forEach((f) => f({ payload }));
   window.__TAURI__ = {
-    core: { invoke: async (cmd, args) => { window.__calls.push([cmd, args]); if (cmd in answers) return answers[cmd]; return null; } },
-    event: { listen: async () => () => {} },
+    core: { invoke: async (cmd, args) => { window.__calls.push([cmd, args]); const a = answers[cmd]; return typeof a === "function" ? a(args) : a ?? null; } },
+    event: { listen: async (name, f) => { (listeners[name] ||= []).push(f); return () => {}; } },
   };
 })();`;
 
-(async () => {
+async function main() {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 960, height: 640 }, deviceScaleFactor: 1 });
   const errors = [];
@@ -47,6 +54,58 @@ const stub = `
   await page.addInitScript(stub);
   await page.goto('http://notifier.test/index.html');
   await page.waitForSelector('#conversations li');
+  const checks = {};
+  const settle = () => page.waitForTimeout(150);
+  const reads = () => page.evaluate(() => window.__calls.filter((c) => c[0] === 'mark_read').length);
+  const state = () => page.evaluate(() => ({
+    title: document.getElementById('thread-title').textContent,
+    flashingMessages: [...document.querySelectorAll('.msg.flash .msg-text')].map((e) => e.textContent),
+    flashingRows: [...document.querySelectorAll('#conversations li.flash .conv-name')].map((e) => e.textContent),
+    hint: document.getElementById('reply-hint').hidden ? null : document.getElementById('reply-hint').textContent,
+    invite: document.getElementById('composer').classList.contains('invite'),
+    banner: document.getElementById('alert-banner').hidden ? null : document.getElementById('alert-banner-text').textContent,
+    focused: document.activeElement ? document.activeElement.id || document.activeElement.tagName : null,
+    text: document.getElementById('text').value,
+  }));
+
+  // 1. A group message arrives with nothing open: its conversation opens, it flashes, the
+  //    keyboard stays out of the reply box, and nothing is marked read until a click.
+  const amigos = { id: 3, direction: 'in', from_call: 'W4TGA', to_call: 'AMIGOS', text: 'Net starts at 2000 on 146.52', thread_kind: 'tactical', thread_key: 'AMIGOS', unread: true };
+  const readsBefore = await reads();
+  await page.evaluate((m) => window.__emit('gw-alert', [m]), amigos);
+  await settle();
+  const a1 = await state();
+  checks.alertOpens = a1.title.startsWith('AMIGOS');
+  checks.alertFlashes = a1.flashingMessages.length === 1 && a1.flashingRows.join() === 'AMIGOS';
+  checks.alertSaysHow = Boolean(a1.hint && a1.hint.includes('everyone in AMIGOS')) && a1.invite;
+  checks.alertKeepsKeyboard = a1.focused !== 'text';
+  checks.alertWaitsToMarkRead = (await reads()) === readsBefore;
+  await page.screenshot({ path: `${OUT}/alert.png` });
+  await page.click('#messages');
+  await settle();
+  const a2 = await state();
+  checks.clickStopsFlashing = a2.flashingMessages.length === 0 && a2.flashingRows.length === 0 && !a2.invite && a2.hint !== null;
+  checks.clickMarksRead = (await reads()) > readsBefore;
+
+  // 2. The operator is typing a reply when a direct message from another station arrives:
+  //    the conversation stays, a banner offers the new one, and the draft is kept for AMIGOS.
+  await page.click('#text');
+  await page.type('#text', 'Copy, I will be there');
+  const nd = { id: 8, direction: 'in', from_call: 'ND1J', to_call: 'KK4ODA-10', text: 'QSL, 73', thread_kind: 'dm', thread_key: 'ND1J', unread: true };
+  await page.evaluate((m) => window.__emit('gw-alert', [m]), nd);
+  await settle();
+  const b1 = await state();
+  checks.typingStays = b1.title.startsWith('AMIGOS') && b1.text === 'Copy, I will be there' && b1.focused === 'text';
+  checks.bannerOffers = b1.banner === 'New message from ND1J' && b1.flashingRows.join() === 'ND1J';
+  await page.screenshot({ path: `${OUT}/banner.png` });
+  if (b1.banner) await page.click('#alert-banner-show');
+  await settle();
+  const b2 = await state();
+  checks.bannerOpens = b2.title.startsWith('ND1J') && b2.banner === null && b2.text === '' && Boolean(b2.hint && b2.hint.includes('ND1J'));
+  await page.click('#conversations li');
+  await settle();
+  checks.draftKept = (await state()).text === 'Copy, I will be there';
+
   await page.click('#conversations li');
   await page.waitForSelector('.msg');
   await page.fill('#text', 'Copy, see you on the net');
@@ -61,6 +120,16 @@ const stub = `
   await page.screenshot({ path: `${OUT}/settings.png`, fullPage: true });
   const chips = await page.$$eval('#s-groups li', (l) => l.map((x) => [x.firstChild.textContent, x.className]));
   const calls = await page.evaluate(() => window.__calls.map((c) => c[0]));
-  console.log(JSON.stringify({ errors, count, route, sendEnabled, overDisabled, chips, calls }, null, 1));
+  console.log(JSON.stringify({ errors, checks, count, route, sendEnabled, overDisabled, chips, calls }, null, 1));
   await browser.close();
-})();
+  const failed = Object.entries(checks).filter(([, ok]) => !ok).map(([name]) => name);
+  if (errors.length || failed.length) {
+    console.log(`FAILED: ${[...failed, ...errors].join(', ')}`);
+    process.exit(1);
+  }
+}
+
+main().catch((e) => {
+  console.log(`FAILED: the check stopped: ${String(e).split('\n')[0]}`);
+  process.exit(1);
+});

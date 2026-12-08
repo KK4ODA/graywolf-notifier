@@ -13,7 +13,25 @@ const view = {
   writingNew: false,
   settings: null,
   groups: [],
+  // Unsent text per conversation, so a reply typed for one station never goes to another.
+  drafts: new Map(),
+  // When the operator last typed in the reply box or the To box.
+  lastTyped: 0,
+  // Set while a conversation an alert opened waits for the operator to click in the window:
+  // nothing is marked read and nothing takes the keyboard until then.
+  waitingForLook: false,
+  // The alert that put the reply line above the box: { kind, key, from }.
+  hint: null,
+  // The conversation the banner offers: { kind, key, from }.
+  banner: null,
 };
+
+// Messages an alert announced, by id, with their conversation's key. They and their
+// conversation's row flash until the operator clicks in the window while it is shown.
+const flashing = new Map();
+
+const convKey = (kind, key) => `${kind}\u0000${key}`;
+const isOpen = (kind, key) => Boolean(view.open && view.open.kind === kind && view.open.key === key);
 
 const STATUS_WORDS = {
   received: "",
@@ -99,7 +117,8 @@ function renderConversations() {
   list.replaceChildren();
   for (const c of view.conversations) {
     const li = el("li");
-    if (view.open && view.open.kind === c.thread_kind && view.open.key === c.thread_key) li.classList.add("open");
+    if (isOpen(c.thread_kind, c.thread_key)) li.classList.add("open");
+    if ([...flashing.values()].includes(convKey(c.thread_kind, c.thread_key))) li.classList.add("flash");
     const top = el("div", "conv-top");
     top.append(el("span", "conv-name", c.alias || c.thread_key));
     top.append(el("span", "conv-kind", c.thread_kind === "tactical" ? "group" : "direct"));
@@ -121,14 +140,25 @@ function renderConversations() {
 
 // --- one conversation -----------------------------------------------------
 
-async function openThread(kind, key) {
+// Opens a conversation. One an alert opened (byAlert) waits for the operator: the keyboard stays
+// where it was, so keys typed for another program cannot reach the reply box.
+async function openThread(kind, key, { byAlert = false } = {}) {
+  keepDraft();
   view.open = { kind, key };
   view.writingNew = false;
+  view.waitingForLook = byAlert;
+  if (!byAlert) stopFlashing(kind, key);
+  if (view.hint && !isOpen(view.hint.kind, view.hint.key)) view.hint = null;
+  if (view.banner && isOpen(view.banner.kind, view.banner.key)) view.banner = null;
   $("new-to-row").hidden = true;
   $("thread-title").hidden = false;
   const conv = view.conversations.find((c) => c.thread_kind === kind && c.thread_key === key);
   $("thread-title").textContent = `${conv && conv.alias ? conv.alias : key} · ${kind === "tactical" ? "group" : "direct"}`;
+  $("text").value = view.drafts.get(convKey(kind, key)) || "";
+  $("text").placeholder = kind === "tactical" ? `Message to everyone in ${key}` : `Reply to ${key}`;
+  if (byAlert && document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   renderConversations();
+  renderAlert();
   showStatus(view.status || { state: "connecting" });
   await loadThread();
   try {
@@ -136,7 +166,17 @@ async function openThread(kind, key) {
   } catch {
     $("route").value = "";
   }
-  $("text").focus();
+  if (!byAlert) $("text").focus();
+}
+
+// Keeps what was typed for the conversation being left.
+function keepDraft() {
+  const text = $("text").value;
+  const k = view.writingNew ? "new" : view.open ? convKey(view.open.kind, view.open.key) : null;
+  if (!k) return;
+  if (text.trim()) view.drafts.set(k, text);
+  else view.drafts.delete(k);
+  if (view.writingNew) view.drafts.set("new-to", $("new-to").value);
 }
 
 async function loadThread() {
@@ -163,6 +203,11 @@ function renderThread(messages) {
     if (m.is_ack) continue;
     const li = el("li", `msg ${m.direction === "out" ? "out" : "in"}`);
     if (m.direction === "in" && m.unread) li.classList.add("unread");
+    if (flashing.has(m.id)) {
+      li.classList.add("flash");
+      li.title = "New. Click anywhere in this window to stop the flashing.";
+      li.addEventListener("click", () => $("text").focus());
+    }
     const meta = el("div", "msg-meta");
     meta.append(el("span", "", m.direction === "out" ? "You" : m.from_call));
     meta.append(el("span", "", clock(m.received_at || m.created_at)));
@@ -181,11 +226,11 @@ function renderThread(messages) {
     }
     list.append(li);
   }
-  if (atBottom || messages.length < 30) list.scrollTop = list.scrollHeight;
+  if (atBottom || messages.length < 30 || view.waitingForLook) list.scrollTop = list.scrollHeight;
 }
 
 async function markRead(messages) {
-  if (!document.hasFocus()) return;
+  if (!document.hasFocus() || view.waitingForLook) return;
   const ids = messages.filter((m) => m.direction === "in" && m.unread).map((m) => m.id);
   if (!ids.length) return;
   try {
@@ -197,16 +242,108 @@ async function markRead(messages) {
 }
 
 function startNew() {
+  keepDraft();
   view.open = null;
   view.writingNew = true;
+  view.waitingForLook = false;
+  view.hint = null;
   renderConversations();
+  renderAlert();
   $("thread-title").hidden = true;
   $("new-to-row").hidden = false;
   $("messages").replaceChildren();
   $("route").value = "";
+  $("text").value = view.drafts.get("new") || "";
+  $("text").placeholder = "Message";
   showStatus(view.status || { state: "connecting" });
-  $("new-to").value = "";
+  $("new-to").value = view.drafts.get("new-to") || "";
   $("new-to").focus();
+}
+
+// --- alerts ---------------------------------------------------------------
+
+// The notifier announces watched messages as they arrive (after the sound). The newest one's
+// conversation opens, unless the operator is typing or in Settings: then a banner offers it.
+async function onAlert(fresh) {
+  if (!Array.isArray(fresh) || fresh.length === 0) return;
+  for (const m of fresh) flashing.set(m.id, convKey(m.thread_kind, m.thread_key));
+  const last = fresh[fresh.length - 1];
+  const alert = { kind: last.thread_kind, key: last.thread_key, from: last.from_call };
+  await loadConversations();
+  const typing =
+    Date.now() - view.lastTyped < 30000 &&
+    [$("text"), $("new-to")].includes(document.activeElement) &&
+    ($("text").value.trim() !== "" || $("new-to").value.trim() !== "");
+  if (isOpen(alert.kind, alert.key)) {
+    view.hint = alert;
+    if (!typing) {
+      view.waitingForLook = true;
+      if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+    }
+    renderAlert();
+    await loadThread();
+  } else if ($("view-settings").hidden && !typing) {
+    view.hint = alert;
+    await openThread(alert.kind, alert.key, { byAlert: true });
+  } else {
+    view.banner = alert;
+    renderAlert();
+  }
+}
+
+function who(a) {
+  return a.kind === "tactical" ? `${a.from} to the group ${a.key}` : a.from;
+}
+
+// The line above the reply box, the reply box's ring, and the banner.
+function renderAlert() {
+  const hint = $("reply-hint");
+  if (view.hint && isOpen(view.hint.kind, view.hint.key)) {
+    hint.textContent =
+      view.hint.kind === "tactical"
+        ? `New message from ${who(view.hint)}. Your reply goes to everyone in ${view.hint.key}: click the box below, type it and press Enter.`
+        : `New message from ${view.hint.from}. To answer, click the box below, type your reply and press Enter.`;
+    hint.hidden = false;
+  } else {
+    hint.hidden = true;
+  }
+  $("composer").classList.toggle("invite", view.waitingForLook);
+  const banner = $("alert-banner");
+  if (view.banner) {
+    $("alert-banner-text").textContent = `New message from ${who(view.banner)}`;
+    banner.hidden = false;
+  } else {
+    banner.hidden = true;
+  }
+}
+
+function stopFlashing(kind, key) {
+  const k = convKey(kind, key);
+  for (const [id, c] of flashing) if (c === k) flashing.delete(id);
+}
+
+// The operator clicked in the window, or moved into the reply box: the shown conversation's
+// messages stop flashing and are marked read. A key alone does not count, since the window can
+// come up active while the operator types into another program.
+function looked() {
+  if ($("view-messages").hidden || !view.open) return;
+  const k = convKey(view.open.kind, view.open.key);
+  const wasFlashing = [...flashing.values()].includes(k);
+  if (!wasFlashing && !view.waitingForLook) return;
+  view.waitingForLook = false;
+  stopFlashing(view.open.kind, view.open.key);
+  renderConversations();
+  renderAlert();
+  loadThread();
+}
+
+async function showBannered() {
+  const a = view.banner;
+  if (!a) return;
+  view.banner = null;
+  if (!$("view-settings").hidden) closeSettings();
+  view.hint = a;
+  await openThread(a.kind, a.key);
 }
 
 // --- sending --------------------------------------------------------------
@@ -236,6 +373,13 @@ async function send(event) {
   try {
     const row = await invoke("send", { to, text });
     $("text").value = "";
+    if (view.writingNew) {
+      view.drafts.delete("new");
+      view.drafts.delete("new-to");
+    } else if (view.open) {
+      view.drafts.delete(convKey(view.open.kind, view.open.key));
+    }
+    view.hint = null;
     updateCount();
     await loadConversations();
     await openThread(row.thread_kind, row.thread_key);
@@ -299,7 +443,7 @@ async function openSettings() {
   $("s-repeat").value = String(s.repeat_minutes);
   if ($("s-repeat").value !== String(s.repeat_minutes)) $("s-repeat").value = "0";
   $("s-toasts").checked = s.toasts;
-  $("s-raise").checked = s.raise_window;
+  $("s-front").checked = s.bring_to_front;
   $("s-autostart").checked = s.start_with_windows;
   $("s-error").textContent = "";
   renderGroups();
@@ -356,7 +500,7 @@ function formSettings() {
     volume: Number($("s-volume").value),
     repeat_minutes: Number($("s-repeat").value),
     toasts: $("s-toasts").checked,
-    raise_window: $("s-raise").checked,
+    bring_to_front: $("s-front").checked,
     start_with_windows: $("s-autostart").checked,
   };
 }
@@ -402,7 +546,17 @@ function wire() {
   });
   $("btn-new").addEventListener("click", startNew);
   $("composer").addEventListener("submit", send);
-  $("text").addEventListener("input", updateCount);
+  $("text").addEventListener("input", () => {
+    view.lastTyped = Date.now();
+    updateCount();
+  });
+  $("new-to").addEventListener("input", () => {
+    view.lastTyped = Date.now();
+  });
+  document.addEventListener("pointerdown", looked, true);
+  $("text").addEventListener("focus", looked);
+  $("reply-hint").addEventListener("click", () => $("text").focus());
+  $("alert-banner-show").addEventListener("click", showBannered);
   $("new-to").addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
@@ -434,10 +588,15 @@ async function start() {
     loadConversations();
     loadThreadSoon();
   });
-  await listen("gw-alert", () => loadConversationsSoon());
+  await listen("gw-alert", (e) => onAlert(e.payload));
   await listen("gw-change", (e) => {
     loadConversationsSoon();
     const m = e.payload.message;
+    // Read in Graywolf's own page, or deleted there: nothing left to flash for.
+    if ((!m || !m.unread) && flashing.delete(e.payload.id)) {
+      if (view.banner && ![...flashing.values()].includes(convKey(view.banner.kind, view.banner.key))) view.banner = null;
+      renderAlert();
+    }
     if (!view.open) return;
     if (!m || (m.thread_kind === view.open.kind && m.thread_key === view.open.key)) loadThreadSoon();
   });

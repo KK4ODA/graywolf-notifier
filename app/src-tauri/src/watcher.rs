@@ -15,7 +15,7 @@ use time::OffsetDateTime;
 
 use crate::log;
 use crate::settings::{self, Settings};
-use crate::state::{App, announce, lock, set_status, show_window};
+use crate::state::{App, announce, bring_forward, lock, set_status};
 
 /// Graywolf writes a keepalive every 15 s; three missed means the connection is dead.
 const SILENCE: Duration = Duration::from_secs(45);
@@ -297,14 +297,15 @@ fn alert(app: &AppHandle, settings: &Settings, fresh: &[Message]) {
             log::line(&format!("toast: {e}"));
         }
     }
+    // The page opens the conversation first, so the window comes up showing it.
+    let _ = app.emit("gw-alert", fresh);
     if let Some(window) = app.get_webview_window("main") {
-        if settings.raise_window {
-            show_window(app);
+        if settings.bring_to_front {
+            bring_forward(&window);
         } else if !window.is_focused().unwrap_or(false) {
             let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
         }
     }
-    let _ = app.emit("gw-alert", fresh);
     announce(app);
 }
 

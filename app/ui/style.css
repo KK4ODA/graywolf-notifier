@@ -102,3 +102,25 @@ input::placeholder { text-transform: none; color: var(--dim); }
 .warn { color: var(--amber); margin: 2px 0 8px 98px; font-size: 13px; }
 .actions { display: flex; align-items: center; gap: 8px; margin-top: 20px; }
 .error { color: var(--red); flex: 1; }
+
+/* A new message: its row and its bubble flash once a second (well under three times a second)
+   until the operator clicks in the window; the reply box glows. Steady colours for those who
+   asked their system for less motion. */
+@keyframes gw-flash { 0%, 100% { background: var(--plate); } 50% { background: #6b4c0c; } }
+@keyframes gw-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(242, 176, 53, 0); } 50% { box-shadow: 0 0 0 4px rgba(242, 176, 53, 0.55); } }
+.msg.flash { border-color: var(--amber); animation: gw-flash 1s ease-in-out infinite; cursor: text; }
+.conversations li.flash { box-shadow: inset 4px 0 var(--amber); animation: gw-flash 1s ease-in-out infinite; }
+.composer.invite #text { border-color: var(--amber); animation: gw-glow 1s ease-in-out infinite; }
+.reply-hint {
+  margin: 0; padding: 8px 12px; border-top: 1px solid var(--line); background: #3a2a10;
+  color: var(--amber); font-size: 15px; font-weight: 600; cursor: text;
+}
+.alert-banner {
+  display: flex; align-items: center; gap: 12px; padding: 8px 12px;
+  background: var(--amber); color: #16181b; font-weight: 600;
+}
+.alert-banner button { background: #16181b; color: var(--amber); border-color: #16181b; }
+@media (prefers-reduced-motion: reduce) {
+  .msg.flash, .conversations li.flash { animation: none; background: #6b4c0c; }
+  .composer.invite #text { animation: none; box-shadow: 0 0 0 3px rgba(242, 176, 53, 0.55); }
+}

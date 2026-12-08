@@ -38,14 +38,24 @@ The first start opens **Settings**:
 5. **Repeat**: play the sound again every few minutes until you read the message.
 6. **Start with Windows**: the notifier starts in the tray when you log in.
 
+Under **Window**, **On a new message, bring this window to the front with its conversation
+open** is on unless you turn it off.
+
 ## Use it
 
 The notifier lives in the tray. The tray tooltip says whether it is connected and how many alerted
 messages are unread. Closing the window keeps it running in the tray; **Quit** is in the tray menu.
 
-When a watched message arrives, the notifier plays the sound, shows a notification and flashes its
-taskbar button. Open the conversation to read it: that marks it read in Graywolf too, and the
-sound stops repeating.
+When a watched message arrives, the notifier plays the sound, shows a notification, and comes to
+the front over your other windows with the message's conversation open. The conversation's row
+and the new message flash, and a line above the reply box says how to answer: click the box, type
+the reply and press **Enter**. In a group, the reply goes to everyone in the group.
+
+The window comes forward without taking the keyboard, so what you are typing in another program
+stays there. The flashing stops when you click anywhere in the window, and the message is then
+marked read in Graywolf too, which stops the sound repeating. If you are typing a reply when
+another message arrives, the conversation stays where it is and a banner offers the new one;
+**Show it** opens it, and what you typed is kept for the conversation you typed it in.
 
 To reply, type in the box at the bottom and press **Enter**. The counter shows how many of the 67
 characters APRS allows you have used (more if your Graywolf allows longer messages). **Send by**

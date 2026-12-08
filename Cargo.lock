@@ -1579,7 +1579,7 @@ dependencies = [
 
 [[package]]
 name = "graywolf-notifier"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "gw-client",
  "keyring",
@@ -1650,7 +1650,7 @@ dependencies = [
 
 [[package]]
 name = "gw-client"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "bytes",

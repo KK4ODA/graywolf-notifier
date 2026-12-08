@@ -44,8 +44,10 @@ pub struct Settings {
     pub repeat_minutes: u32,
     /// Show a toast in the Windows notification centre.
     pub toasts: bool,
-    /// Bring the window to the front on a new message.
-    pub raise_window: bool,
+    /// On a new message, put the window in front of the others (without taking the keyboard)
+    /// with its conversation open. A new name, so a file written by 0.1.0, which had this off
+    /// by default as `raise_window`, gets it on.
+    pub bring_to_front: bool,
     /// Start with Windows, into the tray.
     pub start_with_windows: bool,
 }
@@ -63,7 +65,7 @@ impl Default for Settings {
             volume: 0.8,
             repeat_minutes: 0,
             toasts: true,
-            raise_window: false,
+            bring_to_front: true,
             start_with_windows: false,
         }
     }
@@ -191,5 +193,14 @@ mod tests {
         let s = read_json::<Settings>(&path);
         assert!(s.direct && s.toasts);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_from_0_1_0_brings_the_window_forward() {
+        // 0.1.0 wrote `raise_window`, off by default, into every saved file.
+        let old = r#"{"username":"kk4oda","raise_window":false,"toasts":true}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert!(s.bring_to_front);
+        assert_eq!(s.username, "kk4oda");
     }
 }

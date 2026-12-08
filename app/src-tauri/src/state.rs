@@ -155,7 +155,31 @@ pub fn announce(app: &AppHandle) {
     crate::tray::refresh(app, &status);
 }
 
-/// Brings the window up.
+/// Puts the window in front of every other window for a new message without asking to be the
+/// active one, so what the operator types in another program stays there. It is above the
+/// others for a moment and then an ordinary window again, still in front; its taskbar button
+/// flashes until it is clicked. `set_focus` is not used: on Windows it takes the keyboard by
+/// force (a simulated Alt key). Showing a hidden or minimized window can still make it active
+/// when Windows allows it; the page then keeps every key out of the reply box until the
+/// operator clicks or types in the window.
+pub fn bring_forward(window: &tauri::WebviewWindow) {
+    if !window.is_visible().unwrap_or(false) {
+        let _ = window.show();
+    }
+    if window.is_minimized().unwrap_or(false) {
+        let _ = window.unminimize();
+    }
+    let _ = window.set_always_on_top(true);
+    let window = window.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let _ = window.set_always_on_top(false);
+        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+    });
+}
+
+/// Brings the window up and makes it the active one, when the operator asked for it (the tray,
+/// a second start).
 pub fn show_window(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
