@@ -141,7 +141,7 @@ pub async fn mark_read(app: AppHandle, state: State<'_, App>, ids: Vec<u64>) -> 
 #[tauri::command]
 pub async fn test_sound(state: State<'_, App>, spec: TestSpec) -> Result<(), String> {
     let player = state.player.clone();
-    let spec = Spec { choice: spec.choice, file: spec.file, device: spec.device, volume: spec.volume };
+    let spec = Spec { choice: spec.choice, file: spec.file, device: spec.device, volume: spec.volume, unmute: spec.unmute };
     tauri::async_runtime::spawn_blocking(move || player.play_and_wait(spec))
         .await
         .map_err(|e| e.to_string())?
@@ -154,6 +154,7 @@ pub struct TestSpec {
     file: String,
     device: String,
     volume: f32,
+    unmute: bool,
 }
 
 /// The voices installed in Windows.
@@ -164,12 +165,12 @@ pub fn voices() -> Result<Vec<String>, String> {
 
 /// Reads a sample in the voice and on the output the Settings page has now.
 #[tauri::command]
-pub async fn test_voice(state: State<'_, App>, voice: String, device: String, volume: f32) -> Result<(), String> {
+pub async fn test_voice(state: State<'_, App>, voice: String, device: String, volume: f32, unmute: bool) -> Result<(), String> {
     let player = state.player.clone();
     let text = crate::speech::sample(&state.status().station);
     tauri::async_runtime::spawn_blocking(move || {
         let wav = crate::speech::synthesize(&text, &voice)?;
-        player.clip_and_wait(sound::Clip { wav, device, volume })
+        player.clip_and_wait(sound::Clip { wav, device, volume, unmute })
     })
     .await
     .map_err(|e| e.to_string())?

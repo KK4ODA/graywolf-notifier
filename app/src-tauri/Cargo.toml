@@ -39,8 +39,13 @@ mdns-sd = "0.22"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [target."cfg(windows)".dependencies]
-# Windows' own voices, for reading messages aloud
-windows = { version = "0.61", features = ["Media_Core", "Media_SpeechSynthesis", "Storage_Streams", "Foundation", "Foundation_Collections"] }
+# Windows' own voices, for reading messages aloud, and its volume controls, to unmute the output
+# for an alert
+windows = { version = "0.61", features = [
+  "Media_Core", "Media_SpeechSynthesis", "Storage_Streams", "Foundation", "Foundation_Collections",
+  "Win32_Foundation", "Win32_Devices_FunctionDiscovery", "Win32_Media_Audio", "Win32_Media_Audio_Endpoints",
+  "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem",
+] }
 
 [dev-dependencies]
 # the stand-in Cast speaker's certificate

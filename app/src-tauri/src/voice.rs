@@ -23,10 +23,21 @@ pub struct Reading {
     pub text: String,
     /// The Windows voice; empty for the default.
     pub voice: String,
-    /// The output and volume to play it on here, if it is read here.
-    pub here: Option<(String, f32)>,
+    /// Where to play it here, if it is read here.
+    pub here: Option<Here>,
     /// The network speaker: an id from the list, or an address; empty for none.
     pub speaker: String,
+}
+
+/// Where a reading plays on this computer: the alert sound's output and volume.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Here {
+    /// The output's name; empty for Windows' default.
+    pub device: String,
+    /// 0 to 1.
+    pub volume: f32,
+    /// Unmute the output first.
+    pub unmute: bool,
 }
 
 /// The reading thread, and what finds and feeds network speakers.
@@ -59,8 +70,13 @@ impl Voice {
                             continue;
                         }
                     };
-                    if let Some((device, volume)) = &reading.here {
-                        player.clip(Clip { wav: wav.clone(), device: device.clone(), volume: *volume });
+                    if let Some(here) = &reading.here {
+                        player.clip(Clip {
+                            wav: wav.clone(),
+                            device: here.device.clone(),
+                            volume: here.volume,
+                            unmute: here.unmute,
+                        });
                     }
                     if !reading.speaker.is_empty()
                         && let Err(e) = shared.cast(wav, &reading.speaker)

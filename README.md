@@ -13,6 +13,7 @@ Status: written against Graywolf 0.14.14. Version 0.1.0 ran on a station with Gr
 Windows; the tests run the client against a stand-in that answers as Graywolf's source does.
 Reading aloud and the network speaker (0.3.0) are tested against a stand-in Cast speaker, not yet
 against a real Nest or Chromecast.
+Unmuting the output for an alert is compiled for Windows but not yet tried on a Windows computer.
 
 ## Install
 
@@ -39,7 +40,11 @@ The first start opens **Settings**:
    none. **Output**: pick your computer's speakers. Do not pick the radio's sound card: a sound
    played into it goes on the air, and keys a radio keyed by VOX. The notifier never switches to
    another output by itself, so the sound stays off the radio even if your speakers are unplugged.
-   Press **Test** to hear it.
+   Press **Test** to hear it. **If this output is muted or below 20 %, unmute it and raise it to 20 %
+   for an alert** is on unless you turn it off: before each alert the notifier unmutes the output
+   chosen above (and its own line in Windows' Volume Mixer) and raises a lower volume to 20 %. It
+   leaves them so afterwards, for the next message. It touches only that output, never the radio's
+   sound card unless you chose it, and cannot move a knob on the speakers themselves.
 5. **Repeat**: play the sound again every 30 seconds, or every few minutes, until you read the
    message. Only the sound repeats; a message is read aloud once.
 6. **Read aloud** (optional): tick **Read new messages aloud on this computer** to hear each new
@@ -96,7 +101,8 @@ and is never acknowledged.
 A conversation marked **alert** in the list is one whose new messages sound the alert.
 
 **Mute 1 h** silences the sound and reading aloud, here and on the speaker, for an hour;
-notifications still show. **New** starts a
+notifications still show. Muting Windows does not silence an alert while the unmute box is ticked:
+the next alert, or its repeat, unmutes the output again. Use **Mute 1 h**, or read the message. **New** starts a
 conversation with any callsign or group label.
 
 ## Updates

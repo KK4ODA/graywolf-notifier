@@ -143,7 +143,11 @@ impl App {
         self.voice.read(crate::voice::Reading {
             text: crate::speech::words(fresh),
             voice: settings.voice.clone(),
-            here: settings.speak.then(|| (settings.device.clone(), settings.volume)),
+            here: settings.speak.then(|| crate::voice::Here {
+                device: settings.device.clone(),
+                volume: settings.volume,
+                unmute: settings.unmute,
+            }),
             speaker: settings.speaker.clone(),
         });
     }
@@ -156,6 +160,7 @@ pub fn spec(settings: &Settings) -> Spec {
         file: settings.sound_file.clone(),
         device: settings.device.clone(),
         volume: settings.volume,
+        unmute: settings.unmute,
     }
 }
 

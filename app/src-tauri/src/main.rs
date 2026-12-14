@@ -13,6 +13,7 @@ mod state;
 mod tray;
 mod updates;
 mod voice;
+mod volume;
 mod watcher;
 
 use tauri::{Manager, WindowEvent};

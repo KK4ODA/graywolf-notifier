@@ -31,6 +31,8 @@ pub struct Spec {
     pub device: String,
     /// 0 to 1.
     pub volume: f32,
+    /// Unmute the output first, and raise it to [`crate::volume::FLOOR`] if lower.
+    pub unmute: bool,
 }
 
 /// Speech: a WAV file in memory, and where to play it.
@@ -42,6 +44,8 @@ pub struct Clip {
     pub device: String,
     /// 0 to 1.
     pub volume: f32,
+    /// Unmute the output first, and raise it to [`crate::volume::FLOOR`] if lower.
+    pub unmute: bool,
 }
 
 enum Job {
@@ -146,7 +150,13 @@ fn play(spec: &Spec) -> Result<(), String> {
         return Ok(());
     }
     let device = device(&spec.device)?;
+    if spec.unmute {
+        audible(&spec.device, false);
+    }
     let (_stream, handle) = OutputStream::try_from_device(&device).map_err(|e| e.to_string())?;
+    if spec.unmute {
+        audible(&spec.device, true);
+    }
     let sink = Sink::try_new(&handle).map_err(|e| e.to_string())?;
     sink.set_volume(spec.volume.clamp(0.0, 1.0));
     match spec.choice {
@@ -168,7 +178,13 @@ fn play(spec: &Spec) -> Result<(), String> {
 
 fn play_clip(clip: &Clip) -> Result<(), String> {
     let device = device(&clip.device)?;
+    if clip.unmute {
+        audible(&clip.device, false);
+    }
     let (_stream, handle) = OutputStream::try_from_device(&device).map_err(|e| e.to_string())?;
+    if clip.unmute {
+        audible(&clip.device, true);
+    }
     let sink = Sink::try_new(&handle).map_err(|e| e.to_string())?;
     sink.set_volume(clip.volume.clamp(0.0, 1.0));
     let decoder = rodio::Decoder::new(std::io::Cursor::new(clip.wav.clone()))
@@ -177,6 +193,25 @@ fn play_clip(clip: &Clip) -> Result<(), String> {
     sink.sleep_until_end();
     std::thread::sleep(Duration::from_millis(150));
     Ok(())
+}
+
+/// Makes the output audible, or with `own` the notifier's own line on it, and logs what changed.
+/// A failure is logged and the sound plays anyway.
+fn audible(name: &str, own: bool) {
+    let output = if name.is_empty() { "Windows' default output".to_owned() } else { format!("\"{name}\"") };
+    let (what, result) = if own {
+        (format!("the notifier's own volume on {output}"), crate::volume::own_audible(name))
+    } else {
+        (output, crate::volume::output_audible(name))
+    };
+    match result {
+        Ok(changed) => {
+            if let Some(said) = changed.said(&what) {
+                crate::log::line(&format!("sound: {said}"));
+            }
+        }
+        Err(e) => crate::log::line(&format!("sound: could not make {what} audible: {e}")),
+    }
 }
 
 /// A struck note: a sine and its octave, dying away.

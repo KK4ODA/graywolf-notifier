@@ -449,6 +449,7 @@ async function openSettings() {
   }
   device.value = s.device;
   $("s-volume").value = s.volume;
+  $("s-unmute").checked = s.unmute;
   $("s-repeat").value = String(s.repeat_seconds);
   if ($("s-repeat").value !== String(s.repeat_seconds)) $("s-repeat").value = "0";
   $("s-speak").checked = s.speak;
@@ -546,6 +547,7 @@ function formSettings() {
     sound_file: $("s-file").value,
     device: $("s-device").value,
     volume: Number($("s-volume").value),
+    unmute: $("s-unmute").checked,
     repeat_seconds: Number($("s-repeat").value),
     speak: $("s-speak").checked,
     voice: $("s-voice").value,
@@ -580,7 +582,7 @@ async function testSound() {
   $("s-error").textContent = "";
   $("s-test").disabled = true;
   try {
-    await invoke("test_sound", { spec: { choice: s.sound, file: s.sound_file, device: s.device, volume: s.volume } });
+    await invoke("test_sound", { spec: { choice: s.sound, file: s.sound_file, device: s.device, volume: s.volume, unmute: s.unmute } });
   } catch (e) {
     $("s-error").textContent = String(e);
   } finally {
@@ -682,7 +684,7 @@ async function testVoice() {
   $("s-error").textContent = "";
   $("s-voice-test").disabled = true;
   try {
-    await invoke("test_voice", { voice: s.voice, device: s.device, volume: s.volume });
+    await invoke("test_voice", { voice: s.voice, device: s.device, volume: s.volume, unmute: s.unmute });
   } catch (e) {
     $("s-error").textContent = String(e);
   } finally {

@@ -9,7 +9,9 @@ rust-version = "1.85"
 publish = false
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Denied everywhere but app/src-tauri/src/volume.rs, which calls Windows' volume controls: Windows
+# offers them only as COM interfaces, whose calls Rust marks unsafe.
+unsafe_code = "deny"
 
 [workspace.lints.clippy]
 all = { level = "deny", priority = -1 }

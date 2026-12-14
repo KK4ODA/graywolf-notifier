@@ -42,6 +42,9 @@ pub struct Settings {
     pub device: String,
     /// 0 to 1.
     pub volume: f32,
+    /// Before an alert, unmute the output and raise its volume to 20 % if lower, and the same for
+    /// the notifier's own line in Windows' Volume Mixer. It stays so afterwards.
+    pub unmute: bool,
     /// Play the sound again every this many seconds while an alerted message is unread; 0 never,
     /// otherwise 30 to 3600.
     pub repeat_seconds: u32,
@@ -79,6 +82,7 @@ impl Default for Settings {
             sound_file: String::new(),
             device: String::new(),
             volume: 0.8,
+            unmute: true,
             repeat_seconds: 0,
             old_repeat_minutes: None,
             speak: false,
@@ -275,5 +279,7 @@ mod tests {
         assert_eq!(written["repeat_seconds"], 120);
         assert!(written.get("repeat_minutes").is_none());
         assert!(!s.speak && s.speaker.is_empty());
+        // A file from 0.3.0 or before gets unmuting on.
+        assert!(s.unmute);
     }
 }

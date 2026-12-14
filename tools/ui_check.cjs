@@ -28,7 +28,7 @@ const stub = `
     { id: 7, direction: "out", status: "acked", from_call: "KK4ODA-10", to_call: "ND1J", text: "Are you on 40 tonight?", created_at: ago(40), unread: false, thread_kind: "dm", thread_key: "ND1J", attempts: 1 },
     { id: 8, direction: "in", status: "received", from_call: "ND1J", to_call: "KK4ODA-10", text: "QSL, 73", created_at: ago(1), source: "rf", path: "WIDE1-1", unread: true, thread_kind: "dm", thread_key: "ND1J", attempts: 0 },
   ];
-  const settings = { settings: { address: "http://127.0.0.1:8080", username: "kk4oda", direct: true, groups: ["AMIGOS", "NET"], sound: "chime", sound_file: "", device: "", volume: 0.8, repeat_seconds: 300, speak: false, voice: "", speaker: "office-id", speaker_name: "Office display", toasts: true, bring_to_front: true, start_with_windows: true, direct_from: ["ND1J"] },
+  const settings = { settings: { address: "http://127.0.0.1:8080", username: "kk4oda", direct: true, groups: ["AMIGOS", "NET"], sound: "chime", sound_file: "", device: "", volume: 0.8, unmute: true, repeat_seconds: 300, speak: false, voice: "", speaker: "office-id", speaker_name: "Office display", toasts: true, bring_to_front: true, start_with_windows: true, direct_from: ["ND1J"] },
     has_password: true, outputs: ["Speakers (Realtek(R) Audio)", "Speakers (USB Audio CODEC)"], default_output: "Speakers (USB Audio CODEC)" };
   window.__calls = [];
   const update = { current: "0.2.0", available: "0.2.1", notes: "Fixes", checking: false, installing: false, checked_at: Math.floor(now / 1000), error: null };
@@ -157,6 +157,12 @@ async function main() {
   await settle();
   const tested = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'test_speaker').map((c) => c[1].speaker));
   checks.speakerTested = tested.join() === 'kitchen-id' && (await page.textContent('#s-speaker-said')) === 'Kitchen speaker read the sample.';
+  checks.unmuteShown = await page.isChecked('#s-unmute');
+  await page.click('#s-test');
+  await settle();
+  const soundTest = await page.evaluate(() => window.__calls.filter((c) => c[0] === 'test_sound').map((c) => c[1].spec.unmute));
+  checks.unmuteTested = soundTest.join() === 'true';
+  await page.uncheck('#s-unmute');
   await page.selectOption('#s-repeat', '30');
   await page.check('#s-speak');
   await page.selectOption('#s-voice', 'Microsoft Zira Desktop - English (United States)');
@@ -176,7 +182,8 @@ async function main() {
   checks.stationsSaved = JSON.stringify(saved.map((x) => x.direct_from)) === JSON.stringify([['ND1J', 'WC4Y-7']]);
   const last = saved[saved.length - 1] || {};
   checks.speechSaved = last.repeat_seconds === 30 && last.speak === true && last.speaker === '192.168.1.40'
-    && last.voice === 'Microsoft Zira Desktop - English (United States)' && !('repeat_minutes' in last);
+    && last.voice === 'Microsoft Zira Desktop - English (United States)' && !('repeat_minutes' in last)
+    && last.unmute === false;
   await page.click('#btn-settings');
   await page.waitForSelector('#view-settings:not([hidden])');
   const chips = await page.$$eval('#s-groups li', (l) => l.map((x) => [x.firstChild.textContent, x.className]));
