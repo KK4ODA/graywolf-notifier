@@ -42,7 +42,7 @@ pub struct Settings {
     pub device: String,
     /// 0 to 1.
     pub volume: f32,
-    /// Before an alert, unmute the output and raise its volume to 20 % if lower, and the same for
+    /// Before an alert, unmute the output and raise its volume to 70 % if lower, and the same for
     /// the notifier's own line in Windows' Volume Mixer. It stays so afterwards.
     pub unmute: bool,
     /// Play the sound again every this many seconds while an alerted message is unread; 0 never,

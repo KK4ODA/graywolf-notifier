@@ -40,9 +40,9 @@ The first start opens **Settings**:
    none. **Output**: pick your computer's speakers. Do not pick the radio's sound card: a sound
    played into it goes on the air, and keys a radio keyed by VOX. The notifier never switches to
    another output by itself, so the sound stays off the radio even if your speakers are unplugged.
-   Press **Test** to hear it. **If this output is muted or below 20 %, unmute it and raise it to 20 %
+   Press **Test** to hear it. **If this output is muted or below 70 %, unmute it and raise it to 70 %
    for an alert** is on unless you turn it off: before each alert the notifier unmutes the output
-   chosen above (and its own line in Windows' Volume Mixer) and raises a lower volume to 20 %. It
+   chosen above (and its own line in Windows' Volume Mixer) and raises a lower volume to 70 %. It
    leaves them so afterwards, for the next message. It touches only that output, never the radio's
    sound card unless you chose it, and cannot move a knob on the speakers themselves.
 5. **Repeat**: play the sound again every 30 seconds, or every few minutes, until you read the

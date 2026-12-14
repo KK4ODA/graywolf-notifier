@@ -9,8 +9,8 @@
 
 #![cfg_attr(windows, allow(unsafe_code))]
 
-/// The lowest volume an alert leaves an output or the notifier's own line at: 20 %.
-pub const FLOOR: f32 = 0.2;
+/// The lowest volume an alert leaves an output or the notifier's own line at: 70 %.
+pub const FLOOR: f32 = 0.7;
 
 /// What making something audible changed, for the log.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -202,11 +202,11 @@ mod tests {
 
     #[test]
     fn a_muted_or_quiet_output_is_made_audible_and_said() {
-        assert_eq!(plan(false, 0.5), Changed::default());
-        assert_eq!(plan(false, 0.5).said("Speakers"), None);
-        assert_eq!(plan(true, 0.5).said("Speakers").unwrap(), "unmuted Speakers");
-        assert_eq!(plan(false, 0.05).said("Speakers").unwrap(), "raised Speakers from 5 % to 20 %");
-        assert_eq!(plan(true, 0.0).said("Speakers").unwrap(), "unmuted and raised Speakers from 0 % to 20 %");
+        assert_eq!(plan(false, 0.8), Changed::default());
+        assert_eq!(plan(false, 0.8).said("Speakers"), None);
+        assert_eq!(plan(true, 0.8).said("Speakers").unwrap(), "unmuted Speakers");
+        assert_eq!(plan(false, 0.5).said("Speakers").unwrap(), "raised Speakers from 50 % to 70 %");
+        assert_eq!(plan(true, 0.0).said("Speakers").unwrap(), "unmuted and raised Speakers from 0 % to 70 %");
         assert_eq!(plan(false, FLOOR), Changed::default());
     }
 }
